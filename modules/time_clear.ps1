@@ -219,8 +219,7 @@ while ($true) {
         $orphanNfos = @()
         foreach ($nfo in $allNfoFiles) {
             $nfoBase = $nfo.BaseName
-            if (Test-ArtBaseName -BaseName $nfoBase) { continue }
-            if ($allVideoBases -contains $nfoBase) { continue }
+            if (Test-ArtBaseNameLinkedToVideo -BaseName $nfoBase -VideoBases $allVideoBases) { continue }
             $orphanNfos += $nfo
         }
 
@@ -230,8 +229,7 @@ while ($true) {
         $orphanImgs = @()
         foreach ($img in $allImages) {
             $imgBase = $img.BaseName
-            if (Test-ArtBaseName -BaseName $imgBase) { continue }
-            if ($allVideoBases -contains $imgBase) { continue }
+            if (Test-ArtBaseNameLinkedToVideo -BaseName $imgBase -VideoBases $allVideoBases) { continue }
             $orphanImgs += $img
         }
 

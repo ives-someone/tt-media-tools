@@ -51,21 +51,15 @@ function Invoke-OrphanCleanup {
 
     $orphanNfos = @($allFiles | Where-Object {
         $_.Extension.ToLower() -eq '.nfo' -and
-        -not (Test-ArtBaseName -BaseName $_.BaseName) -and
-        ($videoBases -notcontains $_.BaseName)
+        -not (Test-ArtBaseNameLinkedToVideo -BaseName $_.BaseName -VideoBases $videoBases)
     })
 
     $imageExts = @('.jpg', '.jpeg', '.png', '.webp')
     # 带连字符的附属图（AAA-poster.jpg）只有前缀真的是某个视频 base 时才算配套；
     # 否则（「视频base 视角 08m17s-poster.jpg」这类名字像附属图、实际无主的图片）按孤立处理。
     $orphanImgs = @($allFiles | Where-Object {
-        if ($imageExts -notcontains $_.Extension.ToLower()) { $false }
-        elseif ($videoBases -contains $_.BaseName) { $false }
-        elseif (-not (Test-ArtBaseName -BaseName $_.BaseName)) { $true }
-        elseif ($_.BaseName -match ('^(.+)-(' + (($artStemList + $metaStemList) -join '|') + ')' + $stemTail + '$')) {
-            -not ($videoBases -contains $Matches[1])
-        }
-        else { $false }
+        $imageExts -contains $_.Extension.ToLower() -and
+        -not (Test-ArtBaseNameLinkedToVideo -BaseName $_.BaseName -VideoBases $videoBases)
     })
 
     $deleted = @()

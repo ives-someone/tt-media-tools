@@ -576,10 +576,8 @@ try {
         
         foreach ($nfo in $allnfoFiles) {
             $nfoBase = $nfo.BaseName
-            # 排除附属/元数据 nfo（poster.nfo / movie.nfo / AAA-poster.nfo）
-            if (Test-ArtBaseName -BaseName $nfoBase) { continue }
-            # 排除已配对的（有同名视频）
-            if ($allVideoBases -contains $nfoBase) { continue }
+            # 排除附属/元数据 nfo（poster.nfo / movie.nfo）；带连字符的只有前缀对应视频时才排除
+            if (Test-ArtBaseNameLinkedToVideo -BaseName $nfoBase -VideoBases $allVideoBases) { continue }
             $orphannfos += $nfo
         }        
 
@@ -590,10 +588,8 @@ try {
 
         foreach ($img in $allImageFiles) {
             $imgBase = $img.BaseName
-            # 排除附属图片（poster.jpg / cover.png / AAA-poster.jpg）
-            if (Test-ArtBaseName -BaseName $imgBase) { continue }
-            # 排除已配对的（BaseName 与某视频一致）
-            if ($allVideoBases -contains $imgBase) { continue }
+            # 排除附属图片（poster.jpg / cover.png）；带连字符的只有前缀对应视频时才排除
+            if (Test-ArtBaseNameLinkedToVideo -BaseName $imgBase -VideoBases $allVideoBases) { continue }
             $orphanImages += $img
         }        
 

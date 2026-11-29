@@ -118,3 +118,33 @@ function Format-SafeXmlTitle {
     param([string]$Title)
     return [System.Security.SecurityElement]::Escape($Title).Replace('$', '$$')
 }
+
+# ========== 孤立文件判定（白名单 + 视频配对） ==========
+<#
+.SYNOPSIS
+    判定一个"像附属文件"的 BaseName 是否真的与某个视频配对。
+
+.DESCRIPTION
+    1、与视频同 base（AAA.jpg 对应 AAA.mp4）：返回 $true（配套）；
+    2、带连字符 AAA-poster / AAA-movie：前缀 AAA 必须是某个视频的 base 才算配套，
+       否则视为"名字像附属图、实际无主"，返回 $false（调用方按孤立处理）；
+    3、无连字符 poster / movie / tvshow / season01：文件夹级附属文件，返回 $true（保护）。
+
+.PARAMETER BaseName
+    不含扩展名的文件名。
+
+.PARAMETER VideoBases
+    当前目录视频的 BaseName 集合。
+
+.OUTPUTS
+    [bool] $true = 配套/保护；$false = 应按孤立文件处理。
+#>
+function Test-ArtBaseNameLinkedToVideo {
+    param([string]$BaseName, [string[]]$VideoBases)
+    if ([string]::IsNullOrEmpty($BaseName)) { return $false }
+    if ($VideoBases -contains $BaseName) { return $true }
+    if ($BaseName -match ('^(.+)-(' + (($artStemList + $metaStemList) -join '|') + ')' + $stemTail + '$')) {
+        return ($VideoBases -contains $Matches[1])
+    }
+    return (Test-ArtBaseName -BaseName $BaseName)
+}
