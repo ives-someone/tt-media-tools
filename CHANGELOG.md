@@ -6,6 +6,35 @@
 
 ---
 
+## v6.4.2 — 2026-11-29
+
+### 一句话概括
+
+修复孤立文件清理漏判「名字像附属图、实际无主」的图片 / nfo 的问题；孤立判定统一到公共函数。
+
+---
+
+### 修复
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `nfo_sync_clean` | 孤立图片判定：带连字符的 `AAA-poster.jpg` 只有前缀 `AAA` 是某个视频 base 才算配套；否则（如「视频名 视角 08m17s-poster.jpg」这类名字像附属图、实际无主的文件）按孤立处理 |
+| 2 | `common` | 新增 `Test-ArtBaseNameLinkedToVideo` 统一判定：同名视频 / 前缀对应视频 → 配套；无连字符 `poster` / `movie` 等 → 保护；其余 → 孤立 |
+| 3 | `time_add` / `time_clear` | 孤立 nfo / 图片检测同步改用统一判定，与 `nfo_sync_clean` 口径一致 |
+
+---
+
+### 模块版本对照表（v6.4.2）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\common\common.ps1` | v1.1 | 150 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.1 | 531 | ✅ |
+| `modules\time_add.ps1` | v5.36 | 1602 | ✅ |
+| `modules\time_clear.ps1` | v1.1 | 859 | ✅ |
+
+---
+
 ## v6.4.1 — 2026-11-11
 
 ### 一句话概括
