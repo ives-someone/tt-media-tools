@@ -1627,7 +1627,8 @@ function Select-ProcessingScope {
     param(
         [object[]]$Infos,
         [string]$SelectedTitle = '已选文件（按执行顺序）',
-        [string]$OrderHint = ''
+        [string]$OrderHint = '',
+        [switch]$ShowBitrate
     )
 
     $count = $Infos.Count
@@ -1653,11 +1654,8 @@ function Select-ProcessingScope {
 
         $selected = @($parsed.Indexes | ForEach-Object { $Infos[$_ - 1] })
         Write-Host
-        Write-Host "  $(col_a_title $SelectedTitle)"
-        Write-Host "  $(col_a_line (sep_weak))"
-        for ($i = 0; $i -lt $selected.Count; $i++) {
-            Write-Host "  $(col_a_text_muted ('  ' + ($i + 1) + '. '))$(col_a_text (Format-Truncated -Text $selected[$i].Name -MaxWidth 56))"
-        }
+        # 二次确认再显示一次完整参数，方便确认前核对；转码流程带码率，合并流程不带。
+        Show-VideoTable -Infos $selected -Failed @() -Root '' -Title $SelectedTitle -ShowBitrate:$ShowBitrate
         Write-Host
         if (-not [string]::IsNullOrEmpty($OrderHint)) {
             Write-Host "  $(col_a_warning $OrderHint)"
@@ -2233,7 +2231,7 @@ function Invoke-TranscodeWorkflow {
 
     Show-VideoTable -Infos $infos -Failed $scan.Failed -Root $Root -Title '视频清单（序号用于选择范围）' -ShowBitrate
 
-    $selected = Select-ProcessingScope -Infos $infos -SelectedTitle '待转码视频（按执行顺序）'
+    $selected = Select-ProcessingScope -Infos $infos -SelectedTitle '待转码视频（按执行顺序）' -ShowBitrate
     if ($null -eq $selected) { return }
     $infos = @($selected)
 
