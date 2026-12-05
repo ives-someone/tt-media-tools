@@ -1497,23 +1497,45 @@ function Get-FolderVideos {
     return [PSCustomObject]@{ Count = $sorted.Count; Infos = $infos; Failed = $failed }
 }
 
+
+function Format-BitrateText {
+    param([double]$Bytes, [double]$Seconds)
+    if ($Seconds -le 0 -or $Bytes -le 0) { return '-' }
+    $bps = ($Bytes * 8) / $Seconds
+    if ($bps -ge 1000000) {
+        return (($bps / 1000000).ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture) + ' Mbps')
+    }
+    if ($bps -ge 1000) {
+        return (($bps / 1000).ToString('0', [System.Globalization.CultureInfo]::InvariantCulture) + ' kbps')
+    }
+    return ($bps.ToString('0', [System.Globalization.CultureInfo]::InvariantCulture) + ' bps')
+}
+
 function Show-VideoTable {
-    param([object[]]$Infos, [object[]]$Failed, [string]$Root, [string]$Title)
+    param([object[]]$Infos, [object[]]$Failed, [string]$Root, [string]$Title, [switch]$ShowBitrate)
 
     $colName = 42
     $colDur = 10
     $colRes = 12
     $colFps = 8
     $colCodec = 7
+    $colBitrate = 10
     $colSize = 10
 
     Write-Host
     Write-Host "  $(col_a_title $Title)"
     Write-Host "  $(col_a_line (sep))"
     $hdr = (PadTo '序号' 5) + (PadTo '文件名' $colName) + (PadTo '时长' $colDur) +
-           (PadTo '分辨率' $colRes) + (PadTo '帧率' $colFps) + (PadTo '编码' $colCodec) + '大小'
+           (PadTo '分辨率' $colRes) + (PadTo '帧率' $colFps) + (PadTo '编码' $colCodec)
+    $sepLen = 5 + $colName + $colDur + $colRes + $colFps + $colCodec
+    if ($ShowBitrate) {
+        $hdr += (PadTo '码率' $colBitrate)
+        $sepLen += $colBitrate
+    }
+    $hdr += '大小'
+    $sepLen += $colSize
     Write-Host ('  ' + $hdr)
-    $sepLine = sep_weak -Len (5 + $colName + $colDur + $colRes + $colFps + $colCodec + $colSize)
+    $sepLine = sep_weak -Len $sepLen
     Write-Host ('  ' + $sepLine)
 
     # 不截断清单：原实现只显示前 25 个并提示“还有 N 个未显示”，
@@ -1526,8 +1548,11 @@ function Show-VideoTable {
                (PadTo (Format-DurationText $info.Duration) $colDur) +
                (PadTo "$($info.Width)x$($info.Height)" $colRes) +
                (PadTo $fpsText $colFps) +
-               (PadTo $info.VCodec $colCodec) +
-               (Format-FileSize $info.SizeBytes)
+               (PadTo $info.VCodec $colCodec)
+        if ($ShowBitrate) {
+            $row += (PadTo (Format-BitrateText -Bytes $info.SizeBytes -Seconds $info.Duration) $colBitrate)
+        }
+        $row += (Format-FileSize $info.SizeBytes)
         Write-Host ('  ' + $row)
     }
     Write-Host ('  ' + $sepLine)
@@ -1537,6 +1562,9 @@ function Show-VideoTable {
     $totalLine = "  $(col_a_text_muted '合计：')$(col_a_text $Infos.Count)$(col_a_text_muted ' 个文件 ｜ ')" +
                  "$(col_a_text (Format-DurationText $totalDuration))$(col_a_text_muted ' ｜ ')" +
                  "$(col_a_text (Format-FileSize $totalSize))"
+    if ($ShowBitrate) {
+        $totalLine += "$(col_a_text_muted ' ｜ 平均 ')$(col_a_text (Format-BitrateText -Bytes $totalSize -Seconds $totalDuration))"
+    }
     Write-Host $totalLine
 
     if ($null -ne $Failed -and $Failed.Count -gt 0) {
@@ -2201,7 +2229,7 @@ function Invoke-TranscodeWorkflow {
         return
     }
 
-    Show-VideoTable -Infos $infos -Failed $scan.Failed -Root $Root -Title '视频清单（序号用于选择范围）'
+    Show-VideoTable -Infos $infos -Failed $scan.Failed -Root $Root -Title '视频清单（序号用于选择范围）' -ShowBitrate
 
     $selected = Select-ProcessingScope -Infos $infos -SelectedTitle '待转码视频（按执行顺序）'
     if ($null -eq $selected) { return }
