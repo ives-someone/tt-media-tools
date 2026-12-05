@@ -2142,7 +2142,7 @@ function Invoke-TranscodePool {
 
             $running.Add($job) | Out-Null
             if ($progressShown) { Write-Host ''; $progressShown = $false }
-            $hint = if ($head.Big) { '（独占）' } else { '（并行）' }
+            $hint = if ($head.Big) { '（独占）' } else { '' }
             Write-Host "  $(col_a_text_muted ("  [$($head.Index)/$TotalCount] " + (Format-Truncated -Text $head.Info.Name -MaxWidth 40) + $hint))"
 
             if ($head.Big) { break }   # 大文件独占，不再填第二个槽
