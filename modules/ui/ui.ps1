@@ -569,12 +569,18 @@ function Select-Horizontal {
         [array]$Options,
         [int]$InitialIndex = 0,
         [string]$Prompt = "选择",
-        [string]$Footer = ""
+        [string]$Footer = "",
+        [switch]$RequireExplicit   # 最后一步确认：不设默认选中，回车不响应，必须显式选择
     )
 
     $idx = $InitialIndex
-    if ($idx -lt 0) { $idx = 0 }
-    if ($idx -ge $Options.Count) { $idx = 0 }
+    if ($RequireExplicit) {
+        # 最后一步确认：不设默认选中，回车不响应，必须按选项字母或 [q/Esc] 退出
+        $idx = -1
+    } else {
+        if ($idx -lt 0) { $idx = 0 }
+        if ($idx -ge $Options.Count) { $idx = 0 }
+    }
 
     # 拼接选项行内容
     $optLine = ""
@@ -590,6 +596,8 @@ function Select-Horizontal {
     # 首次绘制
     if ($Footer -ne "") {
         Write-Host $Footer
+    } elseif ($RequireExplicit) {
+        Write-Host "  $(col_a_warning '⚠ 请按 [u] 撤销或 [q/Esc] 退出，回车无效')"
     }
     Write-Host -NoNewline "  $optLine  $([char]27)[K"
 
@@ -602,9 +610,10 @@ function Select-Horizontal {
         $vk = $key.VirtualKeyCode
 
         switch ($key.VirtualKeyCode) {
-            37 { if ($idx -gt 0) { $idx-- } else { $idx = $Options.Count - 1 } }
-            39 { if ($idx -lt $Options.Count - 1) { $idx++ } else { $idx = 0 } }
+            37 { if (-not $RequireExplicit) { if ($idx -gt 0) { $idx-- } else { $idx = $Options.Count - 1 } } }
+            39 { if (-not $RequireExplicit) { if ($idx -lt $Options.Count - 1) { $idx++ } else { $idx = 0 } } }
             13 {
+                if ($RequireExplicit) { continue }   # 不响应回车，必须显式选择
                 # v6.5-fix U2+U3：恢复光标，不输出空行
                 [Console]::CursorVisible = $prevCursorVisible
                 Write-Host ""

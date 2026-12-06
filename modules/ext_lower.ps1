@@ -246,7 +246,7 @@ while ($true) {
         @{ Label = "[u]撤销本次改名"; Value = "undo" }
         @{ Label = "[q/Esc]退出"; Value = "exit" }
     )
-    $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0
+    $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0 -RequireExplicit
     if ($null -eq $postResult) { exit 0 }
 
     if ($postResult -eq 'undo') {

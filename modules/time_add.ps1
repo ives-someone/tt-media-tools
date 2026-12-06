@@ -1501,7 +1501,7 @@ try {
             @{ Label = "[s]保存映射txt"; Value = "save" }
             @{ Label = "[q/ESC]退出，不撤销也不保存txt，就这么定了~ "; Value = "exit" }
         )
-        $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0        
+        $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0 -RequireExplicit
         # q/Esc 退出本程序（之前若是tt.ps1调用则返回tt.ps1主菜单）
         if ($null -eq $postResult) { exit 0 }
         $timeStamp2 = Get-Date -Format "yyyyMMdd_HHmmss"

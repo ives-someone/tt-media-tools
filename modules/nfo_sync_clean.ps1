@@ -144,7 +144,7 @@ function Invoke-OrphanCleanup {
             @{ Label = '[u]撤销本次删除'; Value = 'undo' }
             @{ Label = '[q/Esc]保留删除结果'; Value = 'keep' }
         )
-        $undo = Select-Horizontal -Options $undoOpts -Prompt '' -InitialIndex 0
+        $undo = Select-Horizontal -Options $undoOpts -Prompt '' -InitialIndex 0 -RequireExplicit
         if ($undo -eq 'undo') {
             $ok = 0
             foreach ($d in $deleted) {
@@ -484,7 +484,7 @@ while ($true) {
         @{ Label = "[s]保存处理日志txt"; Value = "save" }
         @{ Label = "[q/Esc]退出，不撤销也不保存txt，就这么定了~ "; Value = "exit" }
     )
-    $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0
+    $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0 -RequireExplicit
     if ($null -eq $postResult) { exit 0 }
 
     if ($postResult -eq 'undo') {

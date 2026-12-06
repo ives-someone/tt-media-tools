@@ -762,7 +762,7 @@ while ($true) {
             @{ Label = "[s]保存映射txt"; Value = "save" }
             @{ Label = "[q/ESC]退出，不撤销也不保存txt，就这么定了~ "; Value = "exit" }
         )
-        $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0
+        $postResult = Select-Horizontal -Options $postOpts -Prompt "" -InitialIndex 0 -RequireExplicit
         if ($null -eq $postResult) { exit 0 }
 
         if ($postResult -eq 'undo') {
