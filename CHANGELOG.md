@@ -6,6 +6,37 @@
 
 ---
 
+## v6.5.1 — 2026-12-06
+
+### 一句话概括
+
+撤销确认菜单改为「无默认」：回车无效，必须显式按 `[u]` 撤销或 `[q/Esc]` 退出，防止惯性回车误撤销。
+
+---
+
+### 修复
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `ui` | `Select-Horizontal` 新增 `-RequireExplicit` 开关：不设默认选中、回车与左右键不响应，仅字母直达 / `q` / `Esc` 生效；启用时自动提示「请按 [u] 撤销或 [q/Esc] 退出，回车无效」 |
+| 2 | `time_add` / `time_clear` / `cn_to_arabic` / `ext_lower` / `lnk_replace` / `nfo_sync_clean` | 撤销菜单启用 `RequireExplicit`，必须显式选择；其他菜单行为不变 |
+
+---
+
+### 模块版本对照表（v6.5.1）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\ui\ui.ps1` | v7.2 | 787 | ✅ |
+| `modules\time_add.ps1` | v5.37 | 1602 | ✅ |
+| `modules\time_clear.ps1` | v1.2 | 859 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.2 | 531 | ✅ |
+| `modules\cn_to_arabic.ps1` | v2.1 | 280 | ✅ |
+| `modules\ext_lower.ps1` | v2.1 | 273 | ✅ |
+| `modules\lnk_replace.ps1` | v2.1 | 401 | ✅ |
+
+---
+
 ## v6.5 — 2026-12-06
 
 ### 一句话概括
