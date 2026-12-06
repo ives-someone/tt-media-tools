@@ -83,6 +83,22 @@ if ($PSVersionTable.PSVersion.Major -lt 5) {
 # 子模块目录（后续子模块迁入 modules/ 后统一从此加载）
 $ModulesDir = Join-Path $PSScriptRoot "modules"
 
+# 整体版本号：从 CHANGELOG.md 读取最新版本（单一来源，发版时无需改脚本）
+function Get-AppVersion {
+    param([string]$Root)
+    try {
+        $changelog = Join-Path $Root 'CHANGELOG.md'
+        if (Test-Path -LiteralPath $changelog) {
+            $hit = Get-Content -LiteralPath $changelog -TotalCount 40 -ErrorAction Stop |
+                   Select-String -Pattern '^## (v\d+\.\d+(?:\.\d+)?)' |
+                   Select-Object -First 1
+            if ($hit -and $hit.Line -match '^## (v[\d\.]+)') { return $Matches[1] }
+        }
+    } catch { }
+    return 'v?'
+}
+$script:AppVersion = Get-AppVersion -Root $PSScriptRoot
+
 # ============================================================
 # 区块一·B：子模块调用封装（v3.9）
 # 8 个菜单项原本各写一段「Test-Path + & 调用」样板，差异只有文件名，
@@ -182,7 +198,7 @@ while ($true) {
     # 顶端空一行，更优雅
     Write-Host ""
     # ---- 标题，调用方自己写，自定义程度高，放弃之前全由UI定义格式的做法
-    Write-Host "  $(col_a_title 'TT_Media_Tools 视频重命名工具集')"
+    Write-Host "  $(col_a_title 'TT_Media_Tools 视频重命名工具集') $(col_a_text_muted $script:AppVersion)"
     # ---- 主分割线，长度可以在ui.ps1里统一改
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
@@ -214,7 +230,7 @@ while ($true) {
         # v7.1：把标题区交给 Arrow-Menu，窗口缩放清屏后可原样恢复
         $mainHeader = @(
             ""
-            "  $(col_a_title 'TT_Media_Tools 视频重命名工具集')"
+            "  $(col_a_title 'TT_Media_Tools 视频重命名工具集') $(col_a_text_muted $script:AppVersion)"
             "  $(col_a_line (sep))"
             ""
             "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
