@@ -42,39 +42,164 @@ v4.0：全面重写，对齐整套工具的 UI 规范与 nfo 写入安全规范�
 
 # Show-MenuTitle 已移至 ui.ps1
 
-# ========== 孤立文件清理（复用 time_clear 的口径：nfo + 图片） ==========
-function Invoke-OrphanCleanup {
-    $allFiles = Get-ChildItem -File
-    $videoBases = @($allFiles | Where-Object {
-        $videoExts -contains $_.Extension.TrimStart('.').ToLower()
-    } | ForEach-Object { $_.BaseName })
+# ========== 扫描范围与分组（默认仅当前目录；递归时按目录分组，孤立判定不跨目录） ==========
+function Get-ScopeFiles {
+    param([bool]$Recurse)
+    if ($Recurse) {
+        return @(Get-ChildItem -File -Recurse -ErrorAction SilentlyContinue)
+    }
+    return @(Get-ChildItem -File -ErrorAction SilentlyContinue)
+}
 
-    $orphanNfos = @($allFiles | Where-Object {
-        $_.Extension.ToLower() -eq '.nfo' -and
-        -not (Test-ArtBaseNameLinkedToVideo -BaseName $_.BaseName -VideoBases $videoBases)
-    })
+function Get-FilesByDirectory {
+    param($Files)
+    $groups = @{}
+    foreach ($f in @($Files)) {
+        $dir = $f.DirectoryName
+        if (-not $groups.ContainsKey($dir)) { $groups[$dir] = New-Object System.Collections.Generic.List[object] }
+        $groups[$dir].Add($f) | Out-Null
+    }
+    return $groups
+}
 
+# 生成待确认清单 txt（UTF-8 带 BOM；不同文件之间空行隔开）
+function Save-PendingList {
+    param([string[]]$Lines, [string]$Title)
+    $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
+    $txtPath = Join-Path $PWD.Path ("nfo_pending_${ts}.txt")
+    $head = @(
+        "# $Title"
+        "# 生成时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+        "# 处理目录：$($PWD.ProviderPath)"
+        ""
+    )
+    $content = (($head + $Lines) -join "`r`n")
+    [System.IO.File]::WriteAllText($txtPath, $content + "`r`n", (New-Object System.Text.UTF8Encoding($true)))
+    return $txtPath
+}
+
+# 提示查看清单并确认：y 继续 / n 取消（默认取消，删除/改写类安全优先）
+function Confirm-PendingList {
+    param([string]$TxtPath, [string]$Hint)
+    Write-Host ""
+    Write-Host "  $(col_a_success '✅  已生成待确认清单：')"
+    Write-Host "    $(col_a_text $TxtPath)"
+    Write-Host "  $(col_a_text_muted $Hint)"
+    Write-Host "  $(col_a_text_muted '请先打开清单核对，确认无误后再继续。')"
+    $opts = @(
+        @{ Label = '[y]已确认，继续'; Value = 'yes' }
+        @{ Label = '[n]取消'; Value = 'no' }
+    )
+    $pick = Select-Horizontal -Options $opts -Prompt '' -InitialIndex 1
+    return ($pick -eq 'yes')
+}
+
+# ========== 孤立文件清理（按目录分组：nfo + 图片） ==========
+function Get-OrphanGroups {
+    param([hashtable]$Groups)
     $imageExts = @('.jpg', '.jpeg', '.png', '.webp')
-    # 带连字符的附属图（AAA-poster.jpg）只有前缀真的是某个视频 base 时才算配套；
-    # 否则（「视频base 视角 08m17s-poster.jpg」这类名字像附属图、实际无主的图片）按孤立处理。
-    $orphanImgs = @($allFiles | Where-Object {
-        $imageExts -contains $_.Extension.ToLower() -and
-        -not (Test-ArtBaseNameLinkedToVideo -BaseName $_.BaseName -VideoBases $videoBases)
-    })
+    $result = @()
+    foreach ($dir in ($Groups.Keys | Sort-Object)) {
+        $files = $Groups[$dir]
+        $videoBases = @($files | Where-Object {
+            $videoExts -contains $_.Extension.TrimStart('.').ToLower()
+        } | ForEach-Object { $_.BaseName })
 
-    $deleted = @()
+        $orphanNfos = @($files | Where-Object {
+            $_.Extension.ToLower() -eq '.nfo' -and
+            -not (Test-ArtBaseNameLinkedToVideo -BaseName $_.BaseName -VideoBases $videoBases)
+        })
+        $orphanImgs = @($files | Where-Object {
+            $imageExts -contains $_.Extension.ToLower() -and
+            -not (Test-ArtBaseNameLinkedToVideo -BaseName $_.BaseName -VideoBases $videoBases)
+        })
+
+        if ($orphanNfos.Count -gt 0 -or $orphanImgs.Count -gt 0) {
+            $result += [PSCustomObject]@{ Dir = $dir; OrphanNfos = $orphanNfos; OrphanImgs = $orphanImgs }
+        }
+    }
+    return $result
+}
+
+# ========== nfo 同步：按目录配对（视频 + 同名 nfo） ==========
+function Get-NfoWorkItems {
+    param([hashtable]$Groups)
+    $items = @()
+    foreach ($dir in ($Groups.Keys | Sort-Object)) {
+        $files = $Groups[$dir]
+        $videoList = @($files | Where-Object { $videoExts -contains $_.Extension.TrimStart('.').ToLower() })
+        foreach ($vid in $videoList) {
+            $vidBase = $vid.BaseName
+            if (Test-ArtBaseName -BaseName $vidBase) { continue }
+
+            $nfoPath = Join-Path $dir "$vidBase.nfo"
+            if (-not (Test-Path -LiteralPath $nfoPath)) { continue }
+
+            $nfoObj = Get-Item -LiteralPath $nfoPath
+            $oldTitle = $null; $oldSort = $null; $readOk = $true
+            try {
+                $bytes = [System.IO.File]::ReadAllBytes($nfoObj.FullName)
+                $enc = Get-NfoEncoding -Bytes $bytes
+                if ($null -eq $enc) {
+                    $readOk = $false
+                } else {
+                    $rawText = $enc.GetString($bytes)
+                    if ($rawText -match '<title\b[^>]*>(.*?)</title>') { $oldTitle = $matches[1] }
+                    if ($rawText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $oldSort = $matches[1] }
+                }
+            } catch { $readOk = $false }
+
+            $items += [PSCustomObject]@{
+                VideoName    = $vid.Name
+                NfoFile      = $nfoObj.Name
+                NfoFullPath  = $nfoObj.FullName
+                NewBaseName  = $vidBase
+                OldTitle     = $oldTitle
+                OldSortTitle = $oldSort
+                Readable     = $readOk
+                Dir          = $dir
+            }
+        }
+    }
+    return $items
+}
+
+# ========== 孤立文件清理主流程 ==========
+function Invoke-OrphanCleanup {
+    param([hashtable]$Groups, [bool]$ShowListTxt)
+
+    $orphanGroups = @(Get-OrphanGroups -Groups $Groups)
+    $orphanNfos = @($orphanGroups | ForEach-Object { $_.OrphanNfos })
+    $orphanImgs = @($orphanGroups | ForEach-Object { $_.OrphanImgs })
+
     $total = $orphanNfos.Count + $orphanImgs.Count
     if ($total -eq 0) {
         Write-Host "  $(col_a_success '✅  未发现孤立 nfo 或图片。')"
         return
     }
 
-    $bw = 36
-    $hLine = "─" * ($bw - 2)
-    Write-Host "  $(col_a_error ('┌' + $hLine + '┐'))"
-    Write-Host "  $(col_a_error ('│   发现孤立文件，是否清理删除？   │'))"
-    Write-Host "  $(col_a_error ('└' + $hLine + '┘'))"
-    Write-Host ""
+    # 递归模式：先落盘清单并等确认，确认后才进入原有清理流程
+    if ($ShowListTxt) {
+        $listLines = @()
+        foreach ($g in $orphanGroups) {
+            $listLines += "[$($g.Dir)]"
+            foreach ($o in $g.OrphanNfos) {
+                $listLines += "  NFO ：$($o.FullName)"
+                $listLines += ""
+            }
+            foreach ($o in $g.OrphanImgs) {
+                $listLines += "  图片：$($o.FullName)"
+                $listLines += ""
+            }
+            $listLines += ""
+        }
+        $txtPath = Save-PendingList -Lines $listLines -Title '孤立文件清理待确认清单（递归扫描）'
+        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单内为本脚本判定为孤立的 nfo / 图片；清理后会生成 .bak，可撤销。')) {
+            return
+        }
+    }
+
+    $deleted = @()
 
     if ($orphanNfos.Count -gt 0) {
         Write-Host "  $(col_a_warning "⚠  发现 $($orphanNfos.Count) 个孤立 nfo（无同名视频）：")"
@@ -98,9 +223,9 @@ function Invoke-OrphanCleanup {
                     [System.IO.File]::Copy($o.FullName, $bak, $true)
                     [System.IO.File]::Delete($o.FullName)
                     $deleted += [PSCustomObject]@{ FilePath = $o.FullName; BakPath = $bak }
-                    Write-Host "  $(col_a_success "🗑 $($o.Name) | 已删除（备份：$bak）")"
+                    Write-Host "  $(col_a_success "🗑 $($o.FullName) | 已删除（备份：$bak）")"
                 } catch {
-                    Write-Host "  $(col_a_error "❌ $($o.Name) | 清理失败：$_")"
+                    Write-Host "  $(col_a_error "❌ $($o.FullName) | 清理失败：$_")"
                 }
             }
         }
@@ -129,9 +254,9 @@ function Invoke-OrphanCleanup {
                     [System.IO.File]::Copy($o.FullName, $bak, $true)
                     [System.IO.File]::Delete($o.FullName)
                     $deleted += [PSCustomObject]@{ FilePath = $o.FullName; BakPath = $bak }
-                    Write-Host "  $(col_a_success "🗑 $($o.Name) | 已删除（备份：$bak）")"
+                    Write-Host "  $(col_a_success "🗑 $($o.FullName) | 已删除（备份：$bak）")"
                 } catch {
-                    Write-Host "  $(col_a_error "❌ $($o.Name) | 清理失败：$_")"
+                    Write-Host "  $(col_a_error "❌ $($o.FullName) | 清理失败：$_")"
                 }
             }
         }
@@ -236,46 +361,44 @@ while ($true) {
     $func = Select-Horizontal -Options $funcOpts -Prompt '' -InitialIndex 0
     if ($null -eq $func -or $func -eq 'exit') { return }
 
+    # ---- 递归开关（默认关；不记忆，仅本次有效）----
+    $recOpts = @(
+        @{ Label = '[n]仅当前文件夹（默认）'; Value = 'no' }
+        @{ Label = '[y]递归子文件夹'; Value = 'yes' }
+    )
+    $recPick = Select-Horizontal -Options $recOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $recPick) { continue }
+    $doRecurse = ($recPick -eq 'yes')
+
+    $allFiles = @(Get-ScopeFiles -Recurse $doRecurse)
+    $groups   = Get-FilesByDirectory -Files $allFiles
+
     if ($func -eq 'orphan') {
-        Invoke-OrphanCleanup
+        Invoke-OrphanCleanup -Groups $groups -ShowListTxt:$doRecurse
         Wait-AnyKey "  按任意键返回..."
         continue
     }
 
-    # ---- 扫描配对 ----
-    $allFiles  = Get-ChildItem -File
-    $videoList = $allFiles | Where-Object { $videoExts -contains $_.Extension.TrimStart('.').ToLower() }
+    # ---- 扫描配对（当前目录或递归；配对按同目录进行）----
+    $workItems = @(Get-NfoWorkItems -Groups $groups)
 
-    $workItems = @()
-    foreach ($vid in $videoList) {
-        $vidBase = $vid.BaseName
-        if (Test-ArtBaseName -BaseName $vidBase) { continue }
-
-        $nfoPath = Join-Path $vid.Directory.FullName "$vidBase.nfo"
-        if (-not (Test-Path -LiteralPath $nfoPath)) { continue }
-
-        $nfoObj = Get-Item -LiteralPath $nfoPath
-        $oldTitle = $null; $oldSort = $null; $readOk = $true
-        try {
-            $bytes = [System.IO.File]::ReadAllBytes($nfoObj.FullName)
-            $enc = Get-NfoEncoding -Bytes $bytes
-            if ($null -eq $enc) {
-                $readOk = $false
-            } else {
-                $rawText = $enc.GetString($bytes)
-                if ($rawText -match '<title\b[^>]*>(.*?)</title>') { $oldTitle = $matches[1] }
-                if ($rawText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $oldSort = $matches[1] }
-            }
-        } catch { $readOk = $false }
-
-        $workItems += [PSCustomObject]@{
-            VideoName    = $vid.Name
-            NfoFile      = $nfoObj.Name
-            NfoFullPath  = $nfoObj.FullName
-            NewBaseName  = $vidBase
-            OldTitle     = $oldTitle
-            OldSortTitle = $oldSort
-            Readable     = $readOk
+    # 递归模式：先落盘清单并等确认，确认后才进入原有预览与处理流程
+    if ($doRecurse -and $workItems.Count -gt 0) {
+        $listLines = @()
+        foreach ($wi in $workItems) {
+            $cur = if ($null -eq $wi.OldTitle) { '[无标签]' } else { $wi.OldTitle }
+            $diff = ($null -ne $wi.OldTitle) -and ($wi.OldTitle.Trim() -ne $wi.NewBaseName.Trim())
+            $status = if (-not $wi.Readable) { '编码无法识别' } elseif ($diff) { '需修改' } elseif ($null -eq $wi.OldTitle) { '无标签' } else { '一致' }
+            $listLines += "视频：$($wi.VideoName)"
+            $listLines += "NFO ：$($wi.NfoFullPath)"
+            $listLines += "当前 title：$cur"
+            $listLines += "目标 title：$($wi.NewBaseName)"
+            $listLines += "状态：$status"
+            $listLines += ""
+        }
+        $txtPath = Save-PendingList -Lines $listLines -Title 'NFO 同步待确认清单（递归扫描）'
+        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单内为递归扫描到的视频/nfo 配对；确认后进入原有预览与处理流程。')) {
+            continue
         }
     }
 
