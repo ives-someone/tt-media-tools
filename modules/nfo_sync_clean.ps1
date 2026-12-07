@@ -64,18 +64,51 @@ function Get-FilesByDirectory {
 
 # 生成待确认清单 txt（UTF-8 带 BOM；不同文件之间空行隔开）
 function Save-PendingList {
-    param([string[]]$Lines, [string]$Title)
+    param([string[]]$Lines, [string]$Title, [string[]]$ExtraHead = @())
     $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
     $txtPath = Join-Path $PWD.ProviderPath ("nfo_pending_${ts}.txt")
     $head = @(
         "# $Title"
         "# 生成时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
         "# 处理文件夹：$($PWD.ProviderPath)"
-        ""
-    )
+    ) + @($ExtraHead) + @("")
     $content = (($head + $Lines) -join "`r`n")
     [System.IO.File]::WriteAllText($txtPath, $content + "`r`n", (New-Object System.Text.UTF8Encoding($true)))
     return $txtPath
+}
+
+# 构建 NFO 同步待确认清单：按文件夹分组，只列内外不一致 / 编码异常的配对
+function New-NfoPendingList {
+    param([object[]]$WorkItems)
+    $byDir = @{}
+    foreach ($wi in $WorkItems) {
+        if (-not $byDir.ContainsKey($wi.Dir)) { $byDir[$wi.Dir] = @() }
+        $byDir[$wi.Dir] += $wi
+    }
+    $lines = @()
+    $groupNo = 0
+    foreach ($dir in ($byDir.Keys | Sort-Object)) {
+        $items = @($byDir[$dir] | Where-Object {
+            $bad = (-not $_.Readable) -or ($null -eq $_.OldTitle)
+            $diff = ($null -ne $_.OldTitle) -and ($_.OldTitle.Trim() -ne $_.NewBaseName.Trim())
+            $bad -or $diff
+        })
+        if ($items.Count -eq 0) { continue }
+        $groupNo++
+        $lines += "组$groupNo"
+        $lines += "文件夹：$dir"
+        foreach ($wi in ($items | Sort-Object VideoName)) {
+            if ((-not $wi.Readable) -or ($null -eq $wi.OldTitle)) {
+                $lines += "视频：$($wi.VideoName)"
+                $lines += "同名NFO 编码无法识别（或无 title 标签），建议删除后让 Emby 重新生成"
+            } else {
+                $lines += "视频：$($wi.VideoName)"
+                $lines += "同名NFO 当前 title：$($wi.OldTitle)"
+            }
+        }
+        $lines += ""
+    }
+    return [PSCustomObject]@{ Lines = $lines; GroupCount = $groupNo }
 }
 
 # 提示查看清单并确认：y 继续 / n 取消（默认取消，删除/改写类安全优先）
@@ -401,32 +434,17 @@ while ($true) {
     $workItems = @(Get-NfoWorkItems -Groups $groups)
 
     # 递归模式：先落盘清单并等确认，确认后才进入原有预览与处理流程
-    # 清单只列“需要处理”的配对（需修改 / 无标签 / 编码异常）；内外一致的省略
+    # 清单按文件夹分组，只列内外不一致 / 编码异常的配对
     if ($doRecurse -and $workItems.Count -gt 0) {
-        $listLines = @()
-        $sameCount = 0
-        foreach ($wi in $workItems) {
-            $cur = if ($null -eq $wi.OldTitle) { '[无标签]' } else { $wi.OldTitle }
-            $diff = ($null -ne $wi.OldTitle) -and ($wi.OldTitle.Trim() -ne $wi.NewBaseName.Trim())
-            $status = if (-not $wi.Readable) { '编码无法识别' } elseif ($diff) { '需修改' } elseif ($null -eq $wi.OldTitle) { '无标签' } else { '一致' }
-            if ($status -eq '一致') { $sameCount++; continue }
-            $listLines += "视频：$($wi.VideoName)"
-            $listLines += "NFO ：$($wi.NfoFullPath)"
-            $listLines += "当前 title：$cur"
-            $listLines += "目标 title：$($wi.NewBaseName)"
-            $listLines += "状态：$status"
-            $listLines += ""
-        }
-        if ($listLines.Count -eq 0) {
+        $pending = New-NfoPendingList -WorkItems $workItems
+        if ($pending.GroupCount -eq 0) {
             Write-Host "  $(col_a_success "✅  递归扫描完成：$($workItems.Count) 组配对内外均已一致，无需处理。")"
             Wait-AnyKey "  按任意键返回..."
             continue
         }
-        if ($sameCount -gt 0) {
-            $listLines = @("# 另有 $sameCount 组配对内外已一致，未在清单中列出", "") + $listLines
-        }
-        $txtPath = Save-PendingList -Lines $listLines -Title 'NFO 同步待确认清单（递归扫描，仅列出需处理的配对）'
-        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单仅列出内外不一致 / 无标签 / 编码异常的配对（一致的已省略）；确认后进入原有预览与处理流程。')) {
+        $statLine = "# 有 $($pending.GroupCount) 组文件夹内 nfo 需要处理（不一致 / 编码异常）"
+        $txtPath = Save-PendingList -Lines $pending.Lines -Title '模式：递归子文件夹（不递归的直接终端窗口里预览了，不会出现在这里）' -ExtraHead @($statLine)
+        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单按文件夹分组，只列内外不一致 / 编码异常的配对；确认后进入原有预览与处理流程。')) {
             continue
         }
     }
