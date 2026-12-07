@@ -71,7 +71,7 @@ while ($true) {
     Write-Host "  $(col_a_title ('ext_lower.ps1 — 扩展名大写转小写'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
     Write-Host "  $(col_a_text_muted '把文件扩展名统一转为小写（如 .MP4 → .mp4），只改扩展名，不动文件名主体')"
     Write-Host "  $(col_a_text_muted '不修改文件内容，无需备份；执行后可撤销以恢复原始大小写')"

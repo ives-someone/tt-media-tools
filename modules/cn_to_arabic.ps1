@@ -85,10 +85,10 @@ while ($true) {
     Write-Host "  $(col_a_title ('cn_to_arabic.ps1 — 汉字数字转阿拉伯数字'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
     Write-Host "  $(col_a_text_muted '把文件名/文件夹名里的汉字数字换成阿拉伯数字：一→01 … 九→09，十→10，二十三→23')"
-    Write-Host "  $(col_a_text_muted '仅处理当前目录的文件与一级子文件夹，不递归；无法解析的组合自动跳过')"
+    Write-Host "  $(col_a_text_muted '仅处理当前文件夹的文件与一级子文件夹，不递归；无法解析的组合自动跳过')"
     Write-Host "  $(col_a_text_muted '此工具不能识别中文语义，仅对常见汉字数字做转换，请自行根据预览判断修改')"
     Write-Host ""
 

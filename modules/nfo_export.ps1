@@ -59,7 +59,7 @@ if ($cwdDisplay.Length -gt 78) {
 Write-Host "  $(col_a_title ('nfo_export.ps1 — NFO 元数据扫描导出'))"
 Write-Host "  $(col_a_line (sep))"
 Write-Host ""
-Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
 Write-Host ""
 Write-Host "  $(col_a_text_muted '递归扫描 nfo，提取时长/编码/分辨率/码率等信息导出 CSV，供 Excel 筛选排序')"
 Write-Host "  $(col_a_text_muted '可选校验「文件名 vs 内部 title」，并处理找不到同名视频的孤立 nfo')"
@@ -79,7 +79,7 @@ if ($null -eq $recurseResult -or $recurseResult -eq 'exit') { exit 0 }
 $DoRecurse = ($recurseResult -eq 'recurse')
 
 if ($DoRecurse) { Write-Host "  $(col_a_success '✅  将递归扫描所有子文件夹')" }
-else            { Write-Host "  $(col_a_warning '⚠  仅扫描当前文件夹（不含子目录）')" }
+else            { Write-Host "  $(col_a_warning '⚠  仅扫描当前文件夹（不含子文件夹）')" }
 
 # ========== 2. 同名视频匹配 ==========
 Write-Host ""
@@ -111,7 +111,7 @@ if ([string]::IsNullOrWhiteSpace($CsvName)) {
 # ========== 4. 路径处理 ==========
 try {
     $rootInfo = New-Object System.IO.DirectoryInfo($NfoRoot)
-    if (-not $rootInfo.Exists) { throw "目录不存在: $NfoRoot" }
+    if (-not $rootInfo.Exists) { throw "文件夹不存在: $NfoRoot" }
     $ValidRoot = $rootInfo.FullName
     $CsvPath = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($ValidRoot, $CsvName))
 } catch {
@@ -121,7 +121,7 @@ try {
 }
 
 Write-Host ""
-Write-Host "  $(col_a_text_muted '扫描根目录：')$(col_a_text $ValidRoot)"
+Write-Host "  $(col_a_text_muted '扫描根文件夹：')$(col_a_text $ValidRoot)"
 Write-Host "  $(col_a_text_muted '输出文件：  ')$(col_a_text $CsvPath)"
 Write-Host ""
 

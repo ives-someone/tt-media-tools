@@ -70,7 +70,7 @@ function Save-PendingList {
     $head = @(
         "# $Title"
         "# 生成时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
-        "# 处理目录：$($PWD.ProviderPath)"
+        "# 处理文件夹：$($PWD.ProviderPath)"
         ""
     )
     $content = (($head + $Lines) -join "`r`n")
@@ -358,7 +358,7 @@ while ($true) {
     Write-Host "  $(col_a_title ('nfo_sync_clean.ps1 — Emby nfo 同步与孤立文件清理'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
     Write-Host "  $(col_a_text_muted '把与视频同名的 nfo 内部 <title>/<sorttitle> 刷新为视频文件名（不含扩展名）')"
     Write-Host "  $(col_a_text_muted '孤立清理：删除无同名视频的 nfo / 图片，默认跳过，删除前生成 .bak')"
@@ -388,7 +388,7 @@ while ($true) {
     $allFiles = @(Get-ScopeFiles -Recurse $doRecurse)
     $groups   = Get-FilesByDirectory -Files $allFiles
     if ($doRecurse) {
-        Write-Host "  $(col_a_text_muted "扫描完成：$($allFiles.Count) 个文件 / $($groups.Count) 个目录")"
+        Write-Host "  $(col_a_text_muted "扫描完成：$($allFiles.Count) 个文件 / $($groups.Count) 个文件夹")"
     }
 
     if ($func -eq 'orphan') {
@@ -432,7 +432,7 @@ while ($true) {
     }
 
     if ($workItems.Count -eq 0) {
-        Write-Host "  $(col_a_warning ('⚠  当前目录没有找到【视频 + 同名 nfo】配对。'))"
+        Write-Host "  $(col_a_warning ('⚠  当前文件夹没有找到【视频 + 同名 nfo】配对。'))"
         Wait-AnyKey
         exit 0
     }

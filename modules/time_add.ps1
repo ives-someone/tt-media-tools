@@ -363,7 +363,7 @@ $cwdDisplay = $PWD.ProviderPath
 if ($cwdDisplay.Length -gt 78) {
     $cwdDisplay = $cwdDisplay.Substring(0, 38) + '…' + $cwdDisplay.Substring($cwdDisplay.Length - 38)
 }
-Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
 Write-Host ""
 
 Write-Host "  $(col_a_text_muted ('自动提取本文件夹下视频时长加入视频文件名内，支持加在不同位置'))"
@@ -545,7 +545,7 @@ $files = Get-ChildItem -File |
     Sort-Object Name
 
 if (-not $files) {
-    Write-Host "  $(col_a_warning ('`n⚠  当前目录没有找到支持的视频文件。'))"
+    Write-Host "  $(col_a_warning ('`n⚠  当前文件夹没有找到支持的视频文件。'))"
     Wait-AnyKey
     exit 0
 }

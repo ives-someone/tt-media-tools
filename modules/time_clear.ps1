@@ -131,7 +131,7 @@ while ($true) {
     Write-Host "  $(col_a_title ('time_clear.ps1 — 文件名时长标记清理工具'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
     Write-Host "  $(col_a_text_muted ('从文件名中识别时长标记（如 01h30m45s / 02m15s），按所选模式改名'))"
     Write-Host "  $(col_a_text_muted ('可选 Emby 配图与 nfo 跟随改名，nfo 内部标题同步改写，全程可撤销'))"
@@ -202,7 +202,7 @@ while ($true) {
 
     if (-not $files) {
         Write-Host ""
-        Write-Host "  $(col_a_warning ('⚠  当前目录没有找到支持的视频文件。'))"
+        Write-Host "  $(col_a_warning ('⚠  当前文件夹没有找到支持的视频文件。'))"
         Wait-AnyKey
         exit 0
     }

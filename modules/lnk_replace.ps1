@@ -117,7 +117,7 @@ while ($true) {
     Write-Host "  $(col_a_title ('lnk_replace.ps1 — 快捷方式目标路径批量替换'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ''
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ''
     Write-Host "  $(col_a_text_muted '批量修改 .lnk 的目标路径 / 起始位置 / 参数，适用于 NAS 迁移、盘符变更')"
     Write-Host "  $(col_a_text_muted '目标路径含 ? 的视为 emoji 乱码，自动跳过')"

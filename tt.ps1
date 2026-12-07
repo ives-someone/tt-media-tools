@@ -152,7 +152,7 @@ function Invoke-ToolSubmenu {
     Write-Host "  $(col_a_title $subTitle)"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
 
     $subOptions = @(
@@ -166,7 +166,7 @@ function Invoke-ToolSubmenu {
         "  $(col_a_title $subTitle)"
         "  $(col_a_line (sep))"
         ""
-        "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+        "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
         ""
     )
     try {
@@ -209,7 +209,7 @@ while ($true) {
     if ($cwdDisplay.Length -gt 78) {
         $cwdDisplay = $cwdDisplay.Substring(0, 38) + '…' + $cwdDisplay.Substring($cwdDisplay.Length - 38)
     }
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
 
     # ---- 构建主菜单选项（纯字符串数组，v3.7 弃用 tuple） ----
@@ -233,7 +233,7 @@ while ($true) {
             "  $(col_a_title 'TT_Media_Tools 视频重命名工具集') $(col_a_text_muted $script:AppVersion)"
             "  $(col_a_line (sep))"
             ""
-            "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+            "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
             ""
         )
         $sel = Arrow-Menu -Options $mainOptions -DefaultIndex 0 -Footer1 "  $(col_a_line (sep_weak))" -Footer2 "  $(col_a_text '[↑↓]移动  [0-6]直达  [Enter]确认  [q/Esc]退出')" -Header $mainHeader

@@ -204,7 +204,7 @@ function Get-AllFilteredFiles {
         foreach ($d in $subDirs) {
             $dirCount++
             if ($ShowProgress -and $dirCount % 5 -eq 0) {
-                Write-Host ("`r  ├─ 扫描目录中... {0} | 已收集文件: {1}" -f $dirCount, $fileList.Count) -NoNewline
+                Write-Host ("`r  ├─ 扫描文件夹中... {0} | 已收集文件: {1}" -f $dirCount, $fileList.Count) -NoNewline
             }
             $dirName = $d.Name; $hitBlack = $false
             foreach($bItem in $BlackList){ if($dirName.IndexOf($bItem, [System.StringComparison]::OrdinalIgnoreCase) -ge 0){ $hitBlack = $true; break } }
@@ -589,7 +589,7 @@ Write-Host ("  输出条数：" + $(if ($Top -le 0) { "全部" } else { $topCoun
     $lines += "查询：$($UserQuery.Trim())"
     $lines += "参数：Mode=$sortMode Recurse=$recurseParam Meta=$exportMeta BitrateThreshold=$bitrateThresholdKbps MinHeight=$MinHeight MaxHeight=$MaxHeight MinSizeMB=$MinSizeMB ReSortBy=$ReSortBy"
     $displayRoot = $scanRoot -replace '^Microsoft\.PowerShell\.Core\\FileSystem::',''
-    $lines += "扫描根目录: $displayRoot"
+    $lines += "扫描根文件夹: $displayRoot"
     $lines += "时间: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
     $lines += "# ===== 筛选漏斗统计（按执行顺序）====="
     $lines += "#总扫描视频数量: $totalVideoCount"
@@ -693,7 +693,7 @@ if ($cwdDisplay.Length -gt 78) {
 Write-Host "  $(col_a_title ('top_finder.ps1 — TOP XX 文件筛选与统计'))"
 Write-Host "  $(col_a_line (sep))"
 Write-Host
-Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
 Write-Host
 Write-Host "  $(col_a_text_muted '按 大小 / 码率 / 分辨率 / 时长 四个维度排序')"
 Write-Host "  $(col_a_text_muted '支持多层漏斗筛选：高度 / 体积 / 码率 / 大小')"
@@ -1190,7 +1190,7 @@ if ($videoMode) {
     else{ $sortText = if($exportMeta){"文件大小降序，附带视频元数据"}else{"文件大小降序"} }
 } else { $filterDesc = "全部文件"; $sortText = "文件大小降序" }
 
-$recurDesc = if($recurseParam){"递归子目录"}else{"仅当前目录"}
+$recurDesc = if($recurseParam){"递归子文件夹"}else{"仅当前文件夹"}
 $typeDesc = if($videoMode){"仅视频"}else{"全部文件"}
 $sortDesc = switch($sortMode){"S"{"文件大小"}"B"{"视频流码率"}"R"{"视频长边分辨率"}"D"{"视频时长"}}
 $filterDesc2 = if($useBitrateFilter){"按码率阈值($bitrateThresholdKbps kbps)筛选"}else{"不过滤码率"}
@@ -1467,7 +1467,7 @@ if ($null -ne $saveResult -and $saveResult -eq 'yes') {
     $lines += $fullDesc
     $lines += "# 交互详情: $interactiveDetail"
     $displayRoot = $scanRoot -replace '^Microsoft\.PowerShell\.Core\\FileSystem::',''
-    $lines += "#扫描根目录: $displayRoot"
+    $lines += "#扫描根文件夹: $displayRoot"
     $lines += "#扫描时间: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
     $lines += "# ===== 筛选漏斗统计（按执行顺序）====="
     $lines += "#总扫描视频数量: $totalVideoCount"

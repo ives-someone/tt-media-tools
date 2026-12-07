@@ -1469,7 +1469,7 @@ function Get-FolderVideos {
                 ($script:VideoExts -contains $ext) -and ($_.Name -notmatch $script:OutputPattern)
             })
     } catch {
-        Write-Host "  $(col_a_error "❌ 扫描目录失败：$($_.Exception.Message)")"
+        Write-Host "  $(col_a_error "❌ 扫描文件夹失败：$($_.Exception.Message)")"
         return $null
     }
 
@@ -2347,7 +2347,7 @@ function Invoke-TranscodeWorkflow {
 
     if ($outputs.Count -gt 0) {
         Write-Host
-        Write-Host "  $(col_a_text_muted '输出目录：')$(col_a_text $outDir)"
+        Write-Host "  $(col_a_text_muted '输出文件夹：')$(col_a_text $outDir)"
         Write-Host "  $(col_a_text_muted '输出清单：')"
         $shown = [math]::Min(20, $outputs.Count)
         for ($k = 0; $k -lt $shown; $k++) {
@@ -2383,7 +2383,7 @@ while ($true) {
     Write-Host "  $(col_a_title ('video_tool.ps1 — 视频合并 / 转码工具'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host
-    Write-Host "  $(col_a_text_muted '处理目录：')$(col_a_text $cwdDisplay)"
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host
     Write-Host "  $(col_a_text_muted '合并：当前文件夹内的视频首尾拼接，默认无损')"
     Write-Host "  $(col_a_text_muted '转码：逐个文件重新编码，QSV 硬件优先')"
