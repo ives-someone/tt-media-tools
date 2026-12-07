@@ -188,8 +188,10 @@ function Get-OrphanGroups {
     $dirs = @($Groups.Keys | Sort-Object)
     $dirIdx = 0
     foreach ($dir in $dirs) {
-        $dirIdx++
-        Write-Host -NoNewline ("`r  " + (col_a_text_muted "判定孤立文件 [文件夹 $dirIdx/$($dirs.Count)]  $([System.IO.Path]::GetFileName($dir))") + "  ")
+        if ($dirs.Count -gt 1) {
+            $dirIdx++
+            Write-Host -NoNewline ("`r  " + (col_a_text_muted "判定孤立文件 [文件夹 $dirIdx/$($dirs.Count)]  $([System.IO.Path]::GetFileName($dir))") + "  ")
+        }
         $files = $Groups[$dir]
         $videoBases = @($files | Where-Object {
             $videoExts -contains $_.Extension.TrimStart('.').ToLower()
@@ -208,7 +210,7 @@ function Get-OrphanGroups {
             $result += [PSCustomObject]@{ Dir = $dir; OrphanNfos = $orphanNfos; OrphanImgs = $orphanImgs }
         }
     }
-    if ($dirs.Count -gt 0) { Write-Host "" }
+    if ($dirs.Count -gt 1) { Write-Host "" }
     return $result
 }
 
