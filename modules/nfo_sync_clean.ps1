@@ -408,7 +408,7 @@ function Invoke-OrphanCleanup {
             $ok = 0
             foreach ($d in $deleted) {
                 try {
-                    Copy-Item -LiteralPath $d.BakPath -Destination $d.FilePath -Force
+                    [System.IO.File]::Copy($d.BakPath, $d.FilePath, $true)
                     Remove-Item -LiteralPath $d.BakPath -Force -ErrorAction SilentlyContinue
                     Write-Host "  $(col_a_success "↩ $($d.FilePath) | 已还原")"
                     $ok++
@@ -632,11 +632,19 @@ while ($true) {
                 continue
             }
 
-            # 备份：已存在则不覆盖，保留最早的原始版本
+            # 备份：已存在则不覆盖，保留最早的原始版本；用 File.Copy 避免 Copy-Item 对特殊路径解析问题
             $bakPath = $wi.NfoFullPath + ".bak"
             if (-not (Test-Path -LiteralPath $bakPath)) {
-                Copy-Item -LiteralPath $wi.NfoFullPath -Destination $bakPath -Force
-                Write-Host "  $(col_a_text_muted "📋 已备份：$bakPath")"
+                try {
+                    [System.IO.File]::Copy($wi.NfoFullPath, $bakPath, $true)
+                    Write-Host "  $(col_a_text_muted "📋 已备份：$bakPath")"
+                } catch {
+                    Write-Host "  $(col_a_error "❌ $($wi.NfoFile) | 备份失败，已跳过写入（路径可能过长或含非法字符）：$($_.Exception.Message)")"
+                    $resultItems += [PSCustomObject]@{ NfoFile = $wi.NfoFile; NfoFullPath = $wi.NfoFullPath
+                                                       NewValue = $wi.NewBaseName; OldTitle = $wi.OldTitle; Status = 'Error' }
+                    $logLines += "$($wi.VideoName)`t$($wi.NfoFile)`t$($wi.OldTitle)`t$($wi.OldSortTitle)`t$($wi.NewBaseName)`tError-Backup"
+                    continue
+                }
             }
 
             [System.IO.File]::WriteAllBytes($wi.NfoFullPath, $enc.GetBytes($text))
@@ -729,7 +737,7 @@ while ($true) {
                 continue
             }
             try {
-                Copy-Item -LiteralPath $bakPath -Destination $ri.NfoFullPath -Force
+                [System.IO.File]::Copy($bakPath, $ri.NfoFullPath, $true)
                 Remove-Item -LiteralPath $bakPath -Force -ErrorAction SilentlyContinue
                 Write-Host "  $(col_a_success "↩ $($ri.NfoFile) | 已还原")"
                 $undoOk++
