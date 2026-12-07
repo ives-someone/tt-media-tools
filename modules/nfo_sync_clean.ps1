@@ -85,19 +85,30 @@ function New-NfoPendingList {
         if (-not $byDir.ContainsKey($wi.Dir)) { $byDir[$wi.Dir] = @() }
         $byDir[$wi.Dir] += $wi
     }
-    $lines = @()
-    $groupNo = 0
+
+    # 先收集每个文件夹的“需处理”配对
+    $groups = @()
     foreach ($dir in ($byDir.Keys | Sort-Object)) {
         $items = @($byDir[$dir] | Where-Object {
             $bad = (-not $_.Readable) -or ($null -eq $_.OldTitle)
             $diff = ($null -ne $_.OldTitle) -and ($_.OldTitle.Trim() -ne $_.NewBaseName.Trim())
             $bad -or $diff
         })
-        if ($items.Count -eq 0) { continue }
+        if ($items.Count -gt 0) {
+            $groups += [PSCustomObject]@{ Dir = $dir; Items = $items }
+        }
+    }
+
+    # 按“需处理 nfo 数量”降序：问题最多的文件夹排组1（同数量按文件夹名升序，保证稳定）
+    $groups = @($groups | Sort-Object -Property @{ Expression = { $_.Items.Count }; Descending = $true }, @{ Expression = { $_.Dir }; Ascending = $true })
+
+    $lines = @()
+    $groupNo = 0
+    foreach ($g in $groups) {
         $groupNo++
         $lines += "组$groupNo"
-        $lines += "文件夹：$dir"
-        foreach ($wi in ($items | Sort-Object VideoName)) {
+        $lines += "文件夹：$($g.Dir)"
+        foreach ($wi in ($g.Items | Sort-Object VideoName)) {
             if ((-not $wi.Readable) -or ($null -eq $wi.OldTitle)) {
                 $lines += "视频：$($wi.VideoName)"
                 $lines += "同名NFO 编码无法识别（或无 title 标签），建议删除后让 Emby 重新生成"
