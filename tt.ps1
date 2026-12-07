@@ -34,7 +34,7 @@ v3.7：适配 ui.ps1 v4.9 Arrow-Menu 恢复并升级为 -Footer1/-Footer2 双行
     移除外部手动 Write-Host 提示行，彻底解决被覆盖/不显示问题。
     调用方定义提示内容、ui 控制绘制时机，职责边界与 v3.6 设计意图一致。
 v3.8：主菜单恢复处理目录回显（子模块全部按 $PWD 处理文件，显式显示避免扫错盘）。
-    取 $PWD.ProviderPath 而非 $PWD.Path，去掉 FileSystem provider 前缀，
+    取 $PWD.ProviderPath（而非 $PWD.Path，后者在 UNC/SMB 下会带 FileSystem provider 前缀），
     UNC 路径不再显示 Microsoft.PowerShell.Core\FileSystem:: 。
     超长路径按字符数保头保尾截断（38 + … + 38），避免折行挤爆 Arrow-Menu 选项区。
 v3.9：抽出 Invoke-Module 统一封装子模块调用。

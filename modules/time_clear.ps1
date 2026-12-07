@@ -620,7 +620,7 @@ while ($true) {
     $timeStamp = Get-Date -Format "yyyyMMdd_HHmmss"
 
     if ($execResult -eq 'export') {
-        $mapFile = Join-Path $PWD.Path "time_clear_map_$timeStamp.txt"
+        $mapFile = Join-Path $PWD.ProviderPath "time_clear_map_$timeStamp.txt"
         $lines = @("# 仅映射（未执行改名）", "# 模式：$modeName / $positionName", "# 原名`t新名")
         foreach ($item in $previewList | Where-Object { $_.DoRename }) {
             $lines += "$($item.原文件名)`t$($item.新文件名)"
@@ -838,7 +838,7 @@ while ($true) {
             Wait-AnyKey "  $(col_a_text_muted '按任意键返回菜单...')"
         }
         elseif ($postResult -eq 'save') {
-            $mapFile = Join-Path $PWD.Path "time_clear_map_$timeStamp.txt"
+            $mapFile = Join-Path $PWD.ProviderPath "time_clear_map_$timeStamp.txt"
             $lines = @("# 备份时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')", "# 模式：$modeName / $positionName", "# 原名`t新名")
             foreach ($u in $undoList) { $lines += "$($u.OldName)`t$($u.NewName)" }
             if ($nfoModifyLog.Count -gt 0) {

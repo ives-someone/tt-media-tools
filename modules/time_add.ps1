@@ -1287,7 +1287,7 @@ try {
     Write-Host ""
 
     if ($execResult -eq 'export') {
-        $backupFile = Join-Path $PWD.Path "rename_map_$timeStamp.txt"
+        $backupFile = Join-Path $PWD.ProviderPath "rename_map_$timeStamp.txt"
         $lines = @("# 仅映射（未执行改名）", "# 原名`t新名")
         foreach ($item in $previewList | Where-Object { $_.DoRename }) {
             $lines += "$($item.原文件名)`t$($item.新文件名)"
@@ -1574,7 +1574,7 @@ try {
             Write-Host ""
             Wait-AnyKey "  $(col_a_text_muted ('按任意键返回菜单...'))"
         } elseif ($postResult -eq "save") {
-            $backupFile = Join-Path $PWD.Path "rename_backup_$timeStamp2.txt"
+            $backupFile = Join-Path $PWD.ProviderPath "rename_backup_$timeStamp2.txt"
             $lines = @()
             $lines += "# 备份时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
             $lines += "# Emby配图跟随：$embyFollow | nfo改写：$enablenfoTagEdit"

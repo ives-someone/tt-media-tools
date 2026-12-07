@@ -275,7 +275,7 @@ if ($Mode -ne "") {
     Write-Host "  >>> 非交互模式：参数驱动" -ForegroundColor Cyan
     Write-Host "  >>> Mode=$Mode Recurse=$($Recurse.IsPresent) Meta=$($Meta.IsPresent) BitrateThreshold=$BitrateThreshold MinBitrate=$MinBitrate MinHeight=$MinHeight MaxHeight=$MaxHeight MinSizeMB=$MinSizeMB ReSortBy=$ReSortBy" -ForegroundColor Gray
 
-    $scanRoot = if ($Path) { $Path } else { $PWD.Path.Trim() }
+    $scanRoot = if ($Path) { $Path } else { $PWD.ProviderPath.Trim() }
     $recurseParam = $Recurse.IsPresent
     $videoMode = -not $AllFiles.IsPresent
     $sortMode = $Mode.ToUpper()
@@ -707,7 +707,7 @@ $global:backToMainMenu = $false
 $global:csvRawData = $null
 $selectedCsv = $null
 
-$allCsvFiles = @(Get-ChildItem -LiteralPath ($PWD.Path) -Filter "nfo_export_*.csv" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "nfo_export_onlynfo_*" } | Sort-Object LastWriteTime -Descending)
+$allCsvFiles = @(Get-ChildItem -LiteralPath ($PWD.ProviderPath) -Filter "nfo_export_*.csv" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "nfo_export_onlynfo_*" } | Sort-Object LastWriteTime -Descending)
 if ($allCsvFiles.Count -gt 0) {
     # v3.6：改为竖向 Arrow-Menu。
     #   文件名长度固定且较长，横向排布在备选多时必然折行；
@@ -791,7 +791,7 @@ if ($allCsvFiles.Count -gt 0) {
 
                         # 强制输出TXT到CSV所在目录（即当前目录）
                         $ts = Get-Date -Format "yyyyMMdd_HHmmss"
-                        $orphanTxt = Join-Path ($PWD.Path) "孤立NFO列表_${ts}.txt"
+                        $orphanTxt = Join-Path ($PWD.ProviderPath) "孤立NFO列表_${ts}.txt"
                         $orphanNfoPaths | Out-File $orphanTxt -Encoding UTF8
                         Write-Host (col_a_text "`n  已输出孤立NFO路径列表至: $orphanTxt")
 
@@ -832,7 +832,7 @@ if ($allCsvFiles.Count -gt 0) {
                             # >>> v22.6 回写新CSV（原CSV不动，改用Export-Csv避免路径/编码坑）
                             $newCsvName = "nfo_export_cleaned_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
                             # 强制解析为文件系统绝对路径，避免.NET路径格式异常
-                            $absDir = (Get-Item -LiteralPath $PWD.Path).FullName
+                            $absDir = (Get-Item -LiteralPath $PWD.ProviderPath).FullName
                             $newCsvPath = Join-Path $absDir $newCsvName
                             try {
                                 $global:csvRawData | Export-Csv -LiteralPath $newCsvPath -NoTypeInformation -Encoding UTF8 -Force
@@ -881,7 +881,7 @@ if ($allCsvFiles.Count -gt 0) {
                         }
 
                         $ts = Get-Date -Format "yyyyMMdd_HHmmss"
-                        $incTxt = Join-Path ($PWD.Path) "不一致NFO列表_${ts}.txt"
+                        $incTxt = Join-Path ($PWD.ProviderPath) "不一致NFO列表_${ts}.txt"
                         $inconsistentPaths | Out-File $incTxt -Encoding UTF8
                         Write-Host (col_a_text "`n  已输出不一致NFO路径列表至: $incTxt")
                     }
@@ -951,7 +951,7 @@ if ($allCsvFiles.Count -gt 0) {
                     Write-Host (col_a_text "  有效视频条目=$totalVideoCount，跳过onlynfo/无效行=$onlyNfoSkipped，将跳至排序维度...")
                     $useCsvAsSource = $true
                     $exportMeta = $true; $videoMode = $true; $metaHasDuration = $true
-                    $scanRoot = $PWD.Path.Trim()
+                    $scanRoot = $PWD.ProviderPath.Trim()
                     $skipRecurseAndFormat = $true
                     break
                 }
@@ -1215,9 +1215,9 @@ if ($useCsvAsSource -and $csvInjectedWorkList -and $csvInjectedWorkList.Count -g
     Write-Host (col_a_text "  CSV注入模式：已加载 $totalVideoCount 个视频条目，跳过文件扫描。")
     # 设置后续排序/漏斗所需变量
     $rawFiles = @()  # 空占位，防止下方引用报错
-    $scanRoot = $PWD.Path.Trim()
+    $scanRoot = $PWD.ProviderPath.Trim()
 } else {
-    $scanRoot = $PWD.Path.Trim()
+    $scanRoot = $PWD.ProviderPath.Trim()
     $blacklistFile = Join-Path $scanRoot "blacklist.txt"
     if (Test-Path -LiteralPath $blacklistFile) {
         $scanBlackList = Get-Content -LiteralPath $blacklistFile -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" -and $_ -notmatch '^#' }

@@ -66,7 +66,7 @@ function Get-FilesByDirectory {
 function Save-PendingList {
     param([string[]]$Lines, [string]$Title)
     $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
-    $txtPath = Join-Path $PWD.Path ("nfo_pending_${ts}.txt")
+    $txtPath = Join-Path $PWD.ProviderPath ("nfo_pending_${ts}.txt")
     $head = @(
         "# $Title"
         "# 生成时间：$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
@@ -99,7 +99,11 @@ function Get-OrphanGroups {
     param([hashtable]$Groups)
     $imageExts = @('.jpg', '.jpeg', '.png', '.webp')
     $result = @()
-    foreach ($dir in ($Groups.Keys | Sort-Object)) {
+    $dirs = @($Groups.Keys | Sort-Object)
+    $dirIdx = 0
+    foreach ($dir in $dirs) {
+        $dirIdx++
+        Write-Host -NoNewline ("`r  " + (col_a_text_muted "判定孤立文件 [$dirIdx/$($dirs.Count)]  $([System.IO.Path]::GetFileName($dir))") + "  ")
         $files = $Groups[$dir]
         $videoBases = @($files | Where-Object {
             $videoExts -contains $_.Extension.TrimStart('.').ToLower()
@@ -118,6 +122,7 @@ function Get-OrphanGroups {
             $result += [PSCustomObject]@{ Dir = $dir; OrphanNfos = $orphanNfos; OrphanImgs = $orphanImgs }
         }
     }
+    if ($dirs.Count -gt 0) { Write-Host "" }
     return $result
 }
 
@@ -125,10 +130,16 @@ function Get-OrphanGroups {
 function Get-NfoWorkItems {
     param([hashtable]$Groups)
     $items = @()
-    foreach ($dir in ($Groups.Keys | Sort-Object)) {
+    $dirs = @($Groups.Keys | Sort-Object)
+    $dirIdx = 0
+    foreach ($dir in $dirs) {
+        $dirIdx++
         $files = $Groups[$dir]
         $videoList = @($files | Where-Object { $videoExts -contains $_.Extension.TrimStart('.').ToLower() })
+        $vidIdx = 0
         foreach ($vid in $videoList) {
+            $vidIdx++
+            Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo [$dirIdx/$($dirs.Count)] 视频 $vidIdx/$($videoList.Count)：$(Format-TruncatedName -name $vid.Name -maxWidth 40)") + "  ")
             $vidBase = $vid.BaseName
             if (Test-ArtBaseName -BaseName $vidBase) { continue }
 
@@ -161,6 +172,7 @@ function Get-NfoWorkItems {
             }
         }
     }
+    if ($dirs.Count -gt 0) { Write-Host "" }
     return $items
 }
 
@@ -370,8 +382,14 @@ while ($true) {
     if ($null -eq $recPick) { continue }
     $doRecurse = ($recPick -eq 'yes')
 
+    if ($doRecurse) {
+        Write-Host "  $(col_a_text_muted '正在递归扫描子文件夹，文件多时会比较慢...')"
+    }
     $allFiles = @(Get-ScopeFiles -Recurse $doRecurse)
     $groups   = Get-FilesByDirectory -Files $allFiles
+    if ($doRecurse) {
+        Write-Host "  $(col_a_text_muted "扫描完成：$($allFiles.Count) 个文件 / $($groups.Count) 个目录")"
+    }
 
     if ($func -eq 'orphan') {
         Invoke-OrphanCleanup -Groups $groups -ShowListTxt:$doRecurse
@@ -455,8 +473,8 @@ while ($true) {
     $ts = Get-Date -Format "yyyyMMdd_HHmmss"
     # 两种日志分开命名：预览日志（未修改文件） / 执行结果日志
     # 必须用 ${ts}："_" 属于变量名字符，写成 $ts_preview 会被解析成另一个变量
-    $previewLog = Join-Path $PWD.Path "nfo_map_${ts}_preview.txt"
-    $resultLog  = Join-Path $PWD.Path "nfo_map_${ts}_result.txt"
+    $previewLog = Join-Path $PWD.ProviderPath "nfo_map_${ts}_preview.txt"
+    $resultLog  = Join-Path $PWD.ProviderPath "nfo_map_${ts}_result.txt"
 
     if ($modeResult -eq 'log') {
         $lines = @("# nfo 同步预览日志（未修改任何文件）", "# 视频`tNfo文件`t旧title`t旧sorttitle`t目标值")
