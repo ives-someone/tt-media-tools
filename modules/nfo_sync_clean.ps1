@@ -9,7 +9,7 @@ v4.0：全面重写，对齐整套工具的 UI 规范与 nfo 写入安全规范�
 【本版保留的原有行为】
     1. 只处理「视频文件 + 同名 .nfo」配对，不处理 -poster/-fanart 等附属 nfo
     2. 只改写已存在的 <title> / <sorttitle>，不新增标签（与旧版一致）
-    3. 三种模式：y 仅改内外不一致 / a 全覆盖重写 / s 仅导出日志
+    3. 两种模式：y 仅修内外不一致 / s 仅导出日志
     4. 改写前生成 .bak，完成后可 u 撤销
 
 【本版修正的问题】
@@ -544,8 +544,7 @@ while ($true) {
     Write-Host "  $(col_a_line (sep_weak))"
 
     $modeOpts = @(
-        @{ Label = "[y]仅改不一致的（推荐）"; Value = "smart" }
-        @{ Label = "[a]全覆盖重写所有 nfo"; Value = "all" }
+        @{ Label = "[y]仅修不一致的（推荐）"; Value = "smart" }
         @{ Label = "[s]仅导出日志（不改动）"; Value = "log" }
         @{ Label = "[q/Esc]退出"; Value = "exit" }
     )
@@ -571,17 +570,12 @@ while ($true) {
         continue
     }
 
-    $forceAll = ($modeResult -eq 'all')
 
     # ---- 执行 ----
     Write-Host ""
     Write-Host "  $(col_a_title ('开始刷新 nfo 内部标签'))"
     Write-Host ""
-    if ($forceAll) {
-        Write-Host "  $(col_a_warning '⚠ 全覆盖模式：所有 nfo 都会重写（即使内外已一致）')"
-    } else {
-        Write-Host "  $(col_a_success '✓ 智能模式：仅修改内外不一致的 nfo')"
-    }
+    Write-Host "  $(col_a_success '✓ 仅修改内外不一致的 nfo')"
     Write-Host ""
 
     $resultItems = @()
@@ -599,8 +593,8 @@ while ($true) {
 
         $isDifferent = ($null -ne $wi.OldTitle) -and ($wi.OldTitle.Trim() -ne $wi.NewBaseName.Trim())
 
-        if (-not $forceAll -and -not $isDifferent) {
-            Write-Host "  $(col_a_text_muted "⚪ $($wi.NfoFile) | 内外已一致，跳过")"
+        if (-not $isDifferent) {
+            # 内外一致的静默跳过（不打印，避免刷屏）；仍记录到结果与日志
             $resultItems += [PSCustomObject]@{ NfoFile = $wi.NfoFile; NfoFullPath = $wi.NfoFullPath
                                                NewValue = $wi.NewBaseName; OldTitle = $wi.OldTitle; Status = 'Skipped-Same' }
             $logLines += "$($wi.VideoName)`t$($wi.NfoFile)`t$($wi.OldTitle)`t$($wi.OldSortTitle)`t$($wi.NewBaseName)`tSkipped-Same"
