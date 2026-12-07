@@ -104,25 +104,63 @@ function New-NfoPendingList {
 
     $groupsOut = @()
     $groupNo = 0
+    $needPairs = 0
     foreach ($g in $groups) {
         $groupNo++
+        $needPairs += $g.Items.Count
         $gl = @()
         $gl += "组$groupNo"
-        $gl += "文件夹：$($g.Dir)"
+        $gl += (PadTo "序号" 5) + (PadTo "视频文件" 34) + "当前title"
+        $i = 0
         foreach ($wi in ($g.Items | Sort-Object VideoName)) {
-            if ((-not $wi.Readable) -or ($null -eq $wi.OldTitle)) {
-                $gl += "视频：$($wi.VideoName)"
-                $gl += "同名NFO 编码无法识别（或无 title 标签），建议删除后让 Emby 重新生成"
-            } else {
-                $gl += "视频：$($wi.VideoName)"
-                $gl += "同名NFO 当前 title：$($wi.OldTitle)"
-            }
+            $i++
+            $cur = if ($null -eq $wi.OldTitle) { "[无标签]" } else { $wi.OldTitle }
+            if (-not $wi.Readable) { $cur = "[编码无法识别]" }
+            $gl += (PadTo ("{0,-3}" -f $i) 5) + (Format-Cell $wi.VideoName 34) + (Format-Cell $cur 26)
         }
         $groupsOut += [PSCustomObject]@{ Lines = $gl }
     }
     $allLines = @()
     foreach ($g in $groupsOut) { $allLines += $g.Lines; $allLines += "" }
-    return [PSCustomObject]@{ Lines = $allLines; GroupCount = $groupNo; Groups = $groupsOut }
+    return [PSCustomObject]@{ Lines = $allLines; GroupCount = $groupNo; Groups = $groupsOut; NeedPairCount = $needPairs }
+}
+
+# 打印“需修改列表”：前 5 组 + 统计行；超过 5 组时生成 txt 并提示（不阻塞流程）
+function Show-NfoPendingList {
+    param([object[]]$WorkItems, [bool]$IsRecurse)
+    $pending = New-NfoPendingList -WorkItems $WorkItems
+    $pairTotal = $WorkItems.Count
+    $dirTotal = @($WorkItems | Group-Object Dir).Count
+
+    Write-Host ""
+    Write-Host "  $(col_a_title '需修改列表')"
+    Write-Host "  $(col_a_line (sep_weak))"
+    Write-Host ""
+
+    if ($pending.GroupCount -eq 0) {
+        Write-Host "  $(col_a_success '✅  本次没有需要处理的配对（全部内外一致）。')"
+        Write-Host ""
+        return
+    }
+
+    $showCount = [Math]::Min(5, $pending.GroupCount)
+    for ($gi = 0; $gi -lt $showCount; $gi++) {
+        foreach ($line in $pending.Groups[$gi].Lines) { Write-Host "  $line" }
+        Write-Host ""
+    }
+
+    $statLine = "共 $pairTotal 组配对（$dirTotal 组文件夹），其中 $($pending.NeedPairCount) 组需处理（$($pending.GroupCount) 组文件夹）"
+    Write-Host "  $(col_a_text_muted $statLine)"
+    Write-Host ""
+
+    if ($pending.GroupCount -gt $showCount) {
+        $modeText = if ($IsRecurse) { '模式：递归子文件夹（不递归的直接终端窗口里预览了，不会出现在这里）' } else { '模式：仅当前文件夹' }
+        $headStat = "# 有 $($pending.GroupCount) 组文件夹内 nfo 需要处理（不一致 / 编码异常）"
+        $txtPath = Save-PendingList -Lines $pending.Lines -Title $modeText -ExtraHead @($headStat)
+        $txtName = [System.IO.Path]::GetFileName($txtPath)
+        Write-Host "  $(col_a_warning "nfo 不一致的视频文件夹数量超过 5 组，请打开当前路径下生成的 $txtName 查看完整列表")"
+        Write-Host ""
+    }
 }
 
 # 提示查看清单并确认：y 继续 / n 取消（默认取消，删除/改写类安全优先）
@@ -447,35 +485,6 @@ while ($true) {
     # ---- 扫描配对（当前目录或递归；配对按同目录进行）----
     $workItems = @(Get-NfoWorkItems -Groups $groups)
 
-    # 递归模式：屏幕最多显示前 5 组；超过 5 组时生成清单 txt 并提示核对
-    if ($doRecurse -and $workItems.Count -gt 0) {
-        $pending = New-NfoPendingList -WorkItems $workItems
-        if ($pending.GroupCount -eq 0) {
-            Write-Host "  $(col_a_success "✅  递归扫描完成：$($workItems.Count) 组配对内外均已一致，无需处理。")"
-            Wait-AnyKey "  按任意键返回..."
-            continue
-        }
-
-        $showCount = [Math]::Min(5, $pending.GroupCount)
-        Write-Host ""
-        Write-Host "  $(col_a_title "需处理的文件夹（前 $showCount 组 / 共 $($pending.GroupCount) 组）")"
-        Write-Host "  $(col_a_line (sep_weak))"
-        for ($gi = 0; $gi -lt $showCount; $gi++) {
-            foreach ($line in $pending.Groups[$gi].Lines) { Write-Host "  $line" }
-            Write-Host ""
-        }
-
-        if ($pending.GroupCount -gt $showCount) {
-            $more = $pending.GroupCount - $showCount
-            $statLine = "# 有 $($pending.GroupCount) 组文件夹内 nfo 需要处理（不一致 / 编码异常）"
-            $txtPath = Save-PendingList -Lines $pending.Lines -Title '模式：递归子文件夹（不递归的直接终端窗口里预览了，不会出现在这里）' -ExtraHead @($statLine)
-            Write-Host "  $(col_a_warning "还有 $more 组未显示，请打开清单核对：")"
-            Write-Host "    $(col_a_text $txtPath)"
-            if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单按文件夹分组列出全部需处理配对；确认后进入原有预览与处理流程。')) {
-                continue
-            }
-        }
-    }
 
     if ($workItems.Count -eq 0) {
         Write-Host "  $(col_a_warning ('⚠  当前文件夹没有找到【视频 + 同名 nfo】配对。'))"
@@ -484,46 +493,8 @@ while ($true) {
     }
 
     # ---- 预览表 ----
-    # ---- 预览表（只列需处理的配对；目标值就是视频文件名，不再单独列出）----
-    $needItems = @($workItems | Where-Object {
-        $bad = (-not $_.Readable) -or ($null -eq $_.OldTitle)
-        $diff = ($null -ne $_.OldTitle) -and ($_.OldTitle.Trim() -ne $_.NewBaseName.Trim())
-        $bad -or $diff
-    })
-
-    Write-Host ""
-    Write-Host ""
-    Write-Host "  $(col_a_title ('NFO 内部名称同步预览（仅列出需处理的配对）'))"
-    Write-Host "  $(col_a_line (sep_weak))"
-    Write-Host ""
-
-    if ($needItems.Count -gt 0) {
-        $previewSep = sep_weak -Len ($script:W1 + $script:W2 + $script:W3 + 16)
-        $hdr = (PadTo "序号" $script:W1) + (PadTo "视频文件" $script:W2) + (PadTo "当前 <title>" $script:W3) + "状态"
-        Write-Host ("  " + $hdr)
-        Write-Host "  $(col_a_line $previewSep)"
-
-        $idx = 1
-        foreach ($wi in $needItems) {
-            $cur = if ($null -eq $wi.OldTitle) { "[无标签]" } else { $wi.OldTitle }
-            $opText = if (-not $wi.Readable) { "$(col_a_error '[编码无法识别]')" }
-                      elseif ($null -eq $wi.OldTitle) { "$(col_a_text_muted '[无标签]')" }
-                      else { "$(col_a_warning '[需修改]')" }
-
-            $row = (PadTo ("{0,-3}" -f $idx) $script:W1) +
-                   (Format-Cell $wi.VideoName $script:W2) +
-                   (Format-Cell $cur $script:W3) +
-                   $opText
-            Write-Host ("  " + $row)
-            $idx++
-        }
-        Write-Host "  $(col_a_line $previewSep)"
-    } else {
-        Write-Host "  $(col_a_success '✅  本次没有需要处理的配对（全部内外一致）。')"
-    }
-
-    Write-Host "  $(col_a_text_muted "共 $($workItems.Count) 组配对，其中 $($needItems.Count) 组需处理")"
-    Write-Host ""
+    # ---- 需修改列表（按文件夹分组，前 5 组；超过 5 组生成 txt）----
+    Show-NfoPendingList -WorkItems $workItems -IsRecurse $doRecurse
 
     # ---- 模式选择 ----
     Write-Host "  $(col_a_text ('处理方式：'))"
