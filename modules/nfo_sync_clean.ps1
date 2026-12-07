@@ -453,13 +453,20 @@ while ($true) {
     Show-MenuTitle '功能选择'
     $funcOpts = @(
         @{ Label = '[1] NFO 同步（刷新同名 nfo 的 title / sorttitle）'; Value = 'sync' }
-        @{ Label = '[2] 孤立文件清理（无同名视频的 nfo / 图片）'; Value = 'orphan' }
+        @{ Label = '[2] 孤立文件清理（无同名视频的 nfo / 图片，仅当前文件夹）'; Value = 'orphan' }
         @{ Label = '[q] 返回主菜单'; Value = 'exit' }
     )
     $func = Select-Horizontal -Options $funcOpts -Prompt '' -InitialIndex 0
     if ($null -eq $func -or $func -eq 'exit') { return }
 
-    # ---- 递归开关（默认关；不记忆，仅本次有效）----
+    if ($func -eq 'orphan') {
+        # 孤立清理只在当前文件夹进行：子文件夹里可能有与视频无关的图片/素材文件夹，递归极易误删
+        Invoke-OrphanCleanup -Groups (Get-FilesByDirectory -Files @(Get-ScopeFiles -Recurse $false)) -ShowListTxt:$false
+        Wait-AnyKey "  按任意键返回..."
+        continue
+    }
+
+    # ---- NFO 同步：递归开关（默认关；不记忆，仅本次有效）----
     $recOpts = @(
         @{ Label = '[n]仅当前文件夹（默认）'; Value = 'no' }
         @{ Label = '[y]递归子文件夹'; Value = 'yes' }
@@ -475,12 +482,6 @@ while ($true) {
     $groups   = Get-FilesByDirectory -Files $allFiles
     if ($doRecurse) {
         Write-Host "  $(col_a_text_muted "扫描完成：$($allFiles.Count) 个文件 / $($groups.Count) 个文件夹")"
-    }
-
-    if ($func -eq 'orphan') {
-        Invoke-OrphanCleanup -Groups $groups -ShowListTxt:$doRecurse
-        Wait-AnyKey "  按任意键返回..."
-        continue
     }
 
     # ---- 扫描配对（当前目录或递归；配对按同目录进行）----
