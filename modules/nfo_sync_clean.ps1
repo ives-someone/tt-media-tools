@@ -484,34 +484,45 @@ while ($true) {
     }
 
     # ---- 预览表 ----
+    # ---- 预览表（只列需处理的配对；目标值就是视频文件名，不再单独列出）----
+    $needItems = @($workItems | Where-Object {
+        $bad = (-not $_.Readable) -or ($null -eq $_.OldTitle)
+        $diff = ($null -ne $_.OldTitle) -and ($_.OldTitle.Trim() -ne $_.NewBaseName.Trim())
+        $bad -or $diff
+    })
+
     Write-Host ""
     Write-Host ""
-    Write-Host "  $(col_a_title ('NFO 内部名称同步预览'))"
+    Write-Host "  $(col_a_title ('NFO 内部名称同步预览（仅列出需处理的配对）'))"
     Write-Host "  $(col_a_line (sep_weak))"
     Write-Host ""
-    Show-TableHeader -H2 "视频文件" -H3 "当前 <title>" -H4 "目标值"
 
-    $idx = 1
-    foreach ($wi in $workItems) {
-        $cur = if ($null -eq $wi.OldTitle) { "[无标签]" } else { $wi.OldTitle }
-        $diff = ($null -ne $wi.OldTitle) -and ($wi.OldTitle.Trim() -ne $wi.NewBaseName.Trim())
+    if ($needItems.Count -gt 0) {
+        $previewSep = sep_weak -Len ($script:W1 + $script:W2 + $script:W3 + 16)
+        $hdr = (PadTo "序号" $script:W1) + (PadTo "视频文件" $script:W2) + (PadTo "当前 <title>" $script:W3) + "状态"
+        Write-Host ("  " + $hdr)
+        Write-Host "  $(col_a_line $previewSep)"
 
-        $opText = if (-not $wi.Readable) { "$(col_a_error '[编码无法识别]')" }
-                  elseif ($diff)          { "$(col_a_warning '[需修改]')" }
-                  elseif ($null -eq $wi.OldTitle) { "$(col_a_text_muted '[无标签]')" }
-                  else                    { "$(col_a_success '[一致]')" }
+        $idx = 1
+        foreach ($wi in $needItems) {
+            $cur = if ($null -eq $wi.OldTitle) { "[无标签]" } else { $wi.OldTitle }
+            $opText = if (-not $wi.Readable) { "$(col_a_error '[编码无法识别]')" }
+                      elseif ($null -eq $wi.OldTitle) { "$(col_a_text_muted '[无标签]')" }
+                      else { "$(col_a_warning '[需修改]')" }
 
-        $row = (PadTo ("{0,-3}" -f $idx) $script:W1) +
-               (Format-Cell $wi.VideoName $script:W2) +
-               (Format-Cell $cur $script:W3) +
-               (Format-Cell $wi.NewBaseName $script:W4) +
-               $opText
-        Write-Host ("  " + $row)
-        $idx++
+            $row = (PadTo ("{0,-3}" -f $idx) $script:W1) +
+                   (Format-Cell $wi.VideoName $script:W2) +
+                   (Format-Cell $cur $script:W3) +
+                   $opText
+            Write-Host ("  " + $row)
+            $idx++
+        }
+        Write-Host "  $(col_a_line $previewSep)"
+    } else {
+        Write-Host "  $(col_a_success '✅  本次没有需要处理的配对（全部内外一致）。')"
     }
 
-    Write-Host "  $(col_a_line $tableSep)"
-    Write-Host "  $(col_a_text_muted "共 $($workItems.Count) 组配对")"
+    Write-Host "  $(col_a_text_muted "共 $($workItems.Count) 组配对，其中 $($needItems.Count) 组需处理")"
     Write-Host ""
 
     # ---- 模式选择 ----
