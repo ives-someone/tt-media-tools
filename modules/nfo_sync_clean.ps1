@@ -544,7 +544,7 @@ while ($true) {
     Write-Host "  $(col_a_line (sep_weak))"
 
     $modeOpts = @(
-        @{ Label = "[y]仅修不一致的（推荐）"; Value = "smart" }
+        @{ Label = "[y]修改不一致的nfo内部名称（推荐）"; Value = "smart" }
         @{ Label = "[s]仅导出日志（不改动）"; Value = "log" }
         @{ Label = "[q/Esc]退出"; Value = "exit" }
     )
