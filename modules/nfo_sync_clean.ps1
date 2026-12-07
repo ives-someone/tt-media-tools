@@ -280,6 +280,28 @@ function Get-NfoWorkItems {
 function Invoke-OrphanCleanup {
     param([hashtable]$Groups, [bool]$ShowListTxt)
 
+    # 误选防护：当前文件夹没有任何视频时，孤立判定会把所有 nfo/图片都当无主文件
+    $videoCount = 0
+    foreach ($files in $Groups.Values) {
+        foreach ($f in $files) {
+            if ($videoExts -contains $f.Extension.TrimStart('.').ToLower()) { $videoCount++ }
+        }
+    }
+    if ($videoCount -eq 0) {
+        Write-Host ""
+        Write-Host "  $(col_a_warning '⚠  本文件夹内没有视频文件。')"
+        Write-Host "  $(col_a_warning '   孤立清理会把这里所有 nfo / 图片都视为无主文件，可能误删图包或素材。')"
+        $guardOpts = @(
+            @{ Label = '[n]取消（推荐）'; Value = 'no' }
+            @{ Label = '[y]确认继续清理'; Value = 'yes' }
+        )
+        $guard = Select-Horizontal -Options $guardOpts -Prompt '' -InitialIndex 0
+        if ($null -eq $guard -or $guard -ne 'yes') {
+            Write-Host "  $(col_a_text_muted '已取消孤立清理。')"
+            return
+        }
+    }
+
     $orphanGroups = @(Get-OrphanGroups -Groups $Groups)
     $orphanNfos = @($orphanGroups | ForEach-Object { $_.OrphanNfos })
     $orphanImgs = @($orphanGroups | ForEach-Object { $_.OrphanImgs })
