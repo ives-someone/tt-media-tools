@@ -140,7 +140,7 @@ function Show-NfoPendingList {
     if ($pending.GroupCount -eq 0) {
         Write-Host "  $(col_a_success '✅  本次没有需要处理的配对（全部内外一致）。')"
         Write-Host ""
-        return
+        return 0
     }
 
     $showCount = [Math]::Min(5, $pending.GroupCount)
@@ -161,6 +161,7 @@ function Show-NfoPendingList {
         Write-Host "  $(col_a_warning "nfo 不一致的视频文件夹数量超过 5 组，请打开当前路径下生成的 $txtName 查看完整列表")"
         Write-Host ""
     }
+    return $pending.NeedPairCount
 }
 
 # 提示查看清单并确认：y 继续 / n 取消（默认取消，删除/改写类安全优先）
@@ -494,7 +495,12 @@ while ($true) {
 
     # ---- 预览表 ----
     # ---- 需修改列表（按文件夹分组，前 5 组；超过 5 组生成 txt）----
-    Show-NfoPendingList -WorkItems $workItems -IsRecurse $doRecurse
+    $needPairs = Show-NfoPendingList -WorkItems $workItems -IsRecurse $doRecurse
+    if ($needPairs -eq 0) {
+        # 全部一致时无需选择处理方式，直接返回功能选择
+        Wait-AnyKey "  $(col_a_text_muted '按任意键返回...')"
+        continue
+    }
 
     # ---- 模式选择 ----
     Write-Host "  $(col_a_text ('处理方式：'))"
