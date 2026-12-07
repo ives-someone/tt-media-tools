@@ -102,24 +102,27 @@ function New-NfoPendingList {
     # 按“需处理 nfo 数量”降序：问题最多的文件夹排组1（同数量按文件夹名升序，保证稳定）
     $groups = @($groups | Sort-Object -Property @{ Expression = { $_.Items.Count }; Descending = $true }, @{ Expression = { $_.Dir }; Ascending = $true })
 
-    $lines = @()
+    $groupsOut = @()
     $groupNo = 0
     foreach ($g in $groups) {
         $groupNo++
-        $lines += "组$groupNo"
-        $lines += "文件夹：$($g.Dir)"
+        $gl = @()
+        $gl += "组$groupNo"
+        $gl += "文件夹：$($g.Dir)"
         foreach ($wi in ($g.Items | Sort-Object VideoName)) {
             if ((-not $wi.Readable) -or ($null -eq $wi.OldTitle)) {
-                $lines += "视频：$($wi.VideoName)"
-                $lines += "同名NFO 编码无法识别（或无 title 标签），建议删除后让 Emby 重新生成"
+                $gl += "视频：$($wi.VideoName)"
+                $gl += "同名NFO 编码无法识别（或无 title 标签），建议删除后让 Emby 重新生成"
             } else {
-                $lines += "视频：$($wi.VideoName)"
-                $lines += "同名NFO 当前 title：$($wi.OldTitle)"
+                $gl += "视频：$($wi.VideoName)"
+                $gl += "同名NFO 当前 title：$($wi.OldTitle)"
             }
         }
-        $lines += ""
+        $groupsOut += [PSCustomObject]@{ Lines = $gl }
     }
-    return [PSCustomObject]@{ Lines = $lines; GroupCount = $groupNo }
+    $allLines = @()
+    foreach ($g in $groupsOut) { $allLines += $g.Lines; $allLines += "" }
+    return [PSCustomObject]@{ Lines = $allLines; GroupCount = $groupNo; Groups = $groupsOut }
 }
 
 # 提示查看清单并确认：y 继续 / n 取消（默认取消，删除/改写类安全优先）
@@ -444,8 +447,7 @@ while ($true) {
     # ---- 扫描配对（当前目录或递归；配对按同目录进行）----
     $workItems = @(Get-NfoWorkItems -Groups $groups)
 
-    # 递归模式：先落盘清单并等确认，确认后才进入原有预览与处理流程
-    # 清单按文件夹分组，只列内外不一致 / 编码异常的配对
+    # 递归模式：屏幕最多显示前 5 组；超过 5 组时生成清单 txt 并提示核对
     if ($doRecurse -and $workItems.Count -gt 0) {
         $pending = New-NfoPendingList -WorkItems $workItems
         if ($pending.GroupCount -eq 0) {
@@ -453,10 +455,25 @@ while ($true) {
             Wait-AnyKey "  按任意键返回..."
             continue
         }
-        $statLine = "# 有 $($pending.GroupCount) 组文件夹内 nfo 需要处理（不一致 / 编码异常）"
-        $txtPath = Save-PendingList -Lines $pending.Lines -Title '模式：递归子文件夹（不递归的直接终端窗口里预览了，不会出现在这里）' -ExtraHead @($statLine)
-        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单按文件夹分组，只列内外不一致 / 编码异常的配对；确认后进入原有预览与处理流程。')) {
-            continue
+
+        $showCount = [Math]::Min(5, $pending.GroupCount)
+        Write-Host ""
+        Write-Host "  $(col_a_title "需处理的文件夹（前 $showCount 组 / 共 $($pending.GroupCount) 组）")"
+        Write-Host "  $(col_a_line (sep_weak))"
+        for ($gi = 0; $gi -lt $showCount; $gi++) {
+            foreach ($line in $pending.Groups[$gi].Lines) { Write-Host "  $line" }
+            Write-Host ""
+        }
+
+        if ($pending.GroupCount -gt $showCount) {
+            $more = $pending.GroupCount - $showCount
+            $statLine = "# 有 $($pending.GroupCount) 组文件夹内 nfo 需要处理（不一致 / 编码异常）"
+            $txtPath = Save-PendingList -Lines $pending.Lines -Title '模式：递归子文件夹（不递归的直接终端窗口里预览了，不会出现在这里）' -ExtraHead @($statLine)
+            Write-Host "  $(col_a_warning "还有 $more 组未显示，请打开清单核对：")"
+            Write-Host "    $(col_a_text $txtPath)"
+            if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单按文件夹分组列出全部需处理配对；确认后进入原有预览与处理流程。')) {
+                continue
+            }
         }
     }
 
