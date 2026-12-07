@@ -502,7 +502,7 @@ while ($true) {
                 $raw = [System.IO.File]::ReadAllBytes($nfo.FullName)
                 $enc = Get-NfoEncoding -Bytes $raw
                 $txt = $enc.GetString($raw)
-                if ($txt -match '<title\b[^>]*>(.*?)</title>') { $innerTitle = $matches[1].Trim() }
+                if ($txt -match '<title\b[^>]*>(.*?)</title>') { $innerTitle = [System.Net.WebUtility]::HtmlDecode($matches[1]).Trim() }
             } catch { }
 
             # 目标名：优先取预览表中该 nfo 的目标基名
@@ -693,8 +693,8 @@ while ($true) {
                 $nfoText = $nfoEnc.GetString($nfoBytes)
 
                 $origTitleVal = $null; $origSortVal = $null
-                if ($nfoText -match '<title\b[^>]*>(.*?)</title>') { $origTitleVal = $matches[1] }
-                if ($nfoText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $origSortVal = $matches[1] }
+                if ($nfoText -match '<title\b[^>]*>(.*?)</title>') { $origTitleVal = [System.Net.WebUtility]::HtmlDecode($matches[1]) }
+                if ($nfoText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $origSortVal = [System.Net.WebUtility]::HtmlDecode($matches[1]) }
 
                 $bakPath = "$nfoPath.bak"
                 if (-not (Test-Path -LiteralPath $bakPath)) {

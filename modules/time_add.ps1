@@ -1034,7 +1034,7 @@ try {
             try {
                 $nfoText = [System.IO.File]::ReadAllText($nfo.FullName, [System.Text.Encoding]::UTF8)
                 if ($nfoText -match '<title\b[^>]*>(.*?)</title>') {
-                    $innerTitle = $matches[1].Trim()
+                    $innerTitle = [System.Net.WebUtility]::HtmlDecode($matches[1]).Trim()
                 }
             } catch {}
 
@@ -1411,8 +1411,8 @@ try {
                     $nfoText = $nfoEnc.GetString($nfoBytes)
 
                     $origTitleVal = $null; $origSortVal = $null
-                    if ($nfoText -match '<title\b[^>]*>(.*?)</title>') { $origTitleVal = $matches[1] }
-                    if ($nfoText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $origSortVal = $matches[1] }
+                    if ($nfoText -match '<title\b[^>]*>(.*?)</title>') { $origTitleVal = [System.Net.WebUtility]::HtmlDecode($matches[1]) }
+                    if ($nfoText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $origSortVal = [System.Net.WebUtility]::HtmlDecode($matches[1]) }
 
                     $bakPath = "$nfoPath.bak"
                     if (-not (Test-Path -LiteralPath $bakPath)) {

@@ -199,8 +199,8 @@ function Get-NfoWorkItems {
                     $readOk = $false
                 } else {
                     $rawText = $enc.GetString($bytes)
-                    if ($rawText -match '<title\b[^>]*>(.*?)</title>') { $oldTitle = $matches[1] }
-                    if ($rawText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $oldSort = $matches[1] }
+                    if ($rawText -match '<title\b[^>]*>(.*?)</title>') { $oldTitle = [System.Net.WebUtility]::HtmlDecode($matches[1]) }
+                    if ($rawText -match '<sorttitle\b[^>]*>(.*?)</sorttitle>') { $oldSort = [System.Net.WebUtility]::HtmlDecode($matches[1]) }
                 }
             } catch { $readOk = $false }
 
