@@ -103,7 +103,7 @@ function Get-OrphanGroups {
     $dirIdx = 0
     foreach ($dir in $dirs) {
         $dirIdx++
-        Write-Host -NoNewline ("`r  " + (col_a_text_muted "判定孤立文件 [$dirIdx/$($dirs.Count)]  $([System.IO.Path]::GetFileName($dir))") + "  ")
+        Write-Host -NoNewline ("`r  " + (col_a_text_muted "判定孤立文件 [文件夹 $dirIdx/$($dirs.Count)]  $([System.IO.Path]::GetFileName($dir))") + "  ")
         $files = $Groups[$dir]
         $videoBases = @($files | Where-Object {
             $videoExts -contains $_.Extension.TrimStart('.').ToLower()
@@ -139,7 +139,7 @@ function Get-NfoWorkItems {
         $vidIdx = 0
         foreach ($vid in $videoList) {
             $vidIdx++
-            Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo [$dirIdx/$($dirs.Count)] 视频 $vidIdx/$($videoList.Count)：$(Format-TruncatedName -name $vid.Name -maxWidth 40)") + "  ")
+            Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo [文件夹 $dirIdx/$($dirs.Count)] 视频 $vidIdx/$($videoList.Count)：$(Format-TruncatedName -name $vid.Name -maxWidth 40)") + "  ")
             $vidBase = $vid.BaseName
             if (Test-ArtBaseName -BaseName $vidBase) { continue }
 
