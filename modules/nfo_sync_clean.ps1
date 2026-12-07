@@ -643,16 +643,37 @@ while ($true) {
                 continue
             }
 
-            # 备份：已存在则不覆盖，保留最早的原始版本；用 File.Copy + \\?\ 前缀支持超长路径
+            # 备份：已存在则不覆盖，保留最早的原始版本；标准名失败时回退“原名减末尾10字符 + .nfo.bak”
             $bakPath = $wi.NfoFullPath + ".bak"
             $srcLong = ConvertTo-LongPath $wi.NfoFullPath
             $bakLong = ConvertTo-LongPath $bakPath
             if (-not [System.IO.File]::Exists($bakLong)) {
+                $backupOk = $false
+                $backupErr = $null
                 try {
                     [System.IO.File]::Copy($srcLong, $bakLong, $true)
-                    Write-Host "  $(col_a_text_muted "📋 已备份：$bakPath")"
+                    $backupOk = $true
                 } catch {
-                    Write-Host "  $(col_a_error "❌ $($wi.NfoFile) | 备份失败，已跳过写入（路径可能过长或含非法字符）：$($_.Exception.Message)")"
+                    $backupErr = $_.Exception.Message
+                    # 回退：文件名过长导致 .bak 写不进去时，用截断名（原名去掉末尾 10 字符 + .nfo.bak）
+                    $nfoDir  = [System.IO.Path]::GetDirectoryName($wi.NfoFullPath)
+                    $nfoName = [System.IO.Path]::GetFileName($wi.NfoFullPath)
+                    $cut = [Math]::Max(0, $nfoName.Length - 10)
+                    $shortName = $nfoName.Substring(0, $cut)
+                    if ([string]::IsNullOrWhiteSpace($shortName)) { $shortName = 'bak' }
+                    $bakPath = Join-Path $nfoDir ($shortName + '.nfo.bak')
+                    $bakLong = ConvertTo-LongPath $bakPath
+                    try {
+                        [System.IO.File]::Copy($srcLong, $bakLong, $true)
+                        $backupOk = $true
+                    } catch {
+                        $backupErr = $_.Exception.Message
+                    }
+                }
+                if ($backupOk) {
+                    Write-Host "  $(col_a_text_muted "📋 已备份：$bakPath")"
+                } else {
+                    Write-Host "  $(col_a_error "❌ $($wi.NfoFile) | 备份失败，已跳过写入（文件名过长或含非法字符）：$backupErr")"
                     $resultItems += [PSCustomObject]@{ NfoFile = $wi.NfoFile; NfoFullPath = $wi.NfoFullPath
                                                        NewValue = $wi.NewBaseName; OldTitle = $wi.OldTitle; Status = 'Error' }
                     $logLines += "$($wi.VideoName)`t$($wi.NfoFile)`t$($wi.OldTitle)`t$($wi.OldSortTitle)`t$($wi.NewBaseName)`tError-Backup"
@@ -670,7 +691,7 @@ while ($true) {
             }
 
             $resultItems += [PSCustomObject]@{ NfoFile = $wi.NfoFile; NfoFullPath = $wi.NfoFullPath
-                                               NewValue = $wi.NewBaseName; OldTitle = $wi.OldTitle; Status = 'Modified' }
+                                               NewValue = $wi.NewBaseName; OldTitle = $wi.OldTitle; Status = 'Modified'; BakPath = $bakPath }
             $logLines += "$($wi.VideoName)`t$($wi.NfoFile)`t$($wi.OldTitle)`t$($wi.OldSortTitle)`t$($wi.NewBaseName)`tModified"
         }
         catch {
@@ -743,15 +764,15 @@ while ($true) {
 
         foreach ($ri in $resultItems) {
             if ($ri.Status -ne 'Modified') { continue }
-            $bakPath = $ri.NfoFullPath + ".bak"
-            if (-not (Test-Path -LiteralPath $bakPath)) {
+            $bakPath = if ($ri.PSObject.Properties['BakPath'] -and $ri.BakPath) { $ri.BakPath } else { $ri.NfoFullPath + ".bak" }
+            if (-not [System.IO.File]::Exists((ConvertTo-LongPath $bakPath))) {
                 Write-Host "  $(col_a_error "❌ $($ri.NfoFile) | 备份不存在")"
                 $undoFail++
                 continue
             }
             try {
                 [System.IO.File]::Copy((ConvertTo-LongPath $bakPath), (ConvertTo-LongPath $ri.NfoFullPath), $true)
-                Remove-Item -LiteralPath $bakPath -Force -ErrorAction SilentlyContinue
+                [System.IO.File]::Delete((ConvertTo-LongPath $bakPath))
                 Write-Host "  $(col_a_success "↩ $($ri.NfoFile) | 已还原")"
                 $undoOk++
             } catch {
