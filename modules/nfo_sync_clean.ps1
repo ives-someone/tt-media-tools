@@ -660,31 +660,42 @@ while ($true) {
         }
     }
 
-    # ---- 结果表 ----
+    # ---- 结果表（只显示实际修改/失败/无标签；一致跳过不刷屏）----
+    $shownItems = @($resultItems | Where-Object { $_.Status -ne 'Skipped-Same' })
+    $sameSkip = @($resultItems | Where-Object { $_.Status -eq 'Skipped-Same' }).Count
+
     Write-Host ""
     Write-Host "  $(col_a_title ('处理结果'))"
     Write-Host "  $(col_a_line (sep_weak))"
     Write-Host ""
-    Show-TableHeader -H2 "NFO 文件" -H3 "旧 <title>" -H4 "写入值"
 
-    $ridx = 1
-    foreach ($ri in $resultItems) {
-        $old = if ($null -eq $ri.OldTitle) { "[无标签]" } else { $ri.OldTitle }
-        $opText = switch ($ri.Status) {
-            'Modified'       { "$(col_a_success '[已修改]')" }
-            'Skipped-Same'   { "$(col_a_text_muted '[一致跳过]')" }
-            'Skipped'        { "$(col_a_text_muted '[无标签]')" }
-            default          { "$(col_a_error '[失败]')" }
+    if ($shownItems.Count -gt 0) {
+        Show-TableHeader -H2 "NFO 文件" -H3 "旧 <title>" -H4 "写入值"
+
+        $ridx = 1
+        foreach ($ri in $shownItems) {
+            $old = if ($null -eq $ri.OldTitle) { "[无标签]" } else { $ri.OldTitle }
+            $opText = switch ($ri.Status) {
+                'Modified'       { "$(col_a_success '[已修改]')" }
+                'Skipped'        { "$(col_a_text_muted '[无标签]')" }
+                default          { "$(col_a_error '[失败]')" }
+            }
+            $row = (PadTo ("{0,-3}" -f $ridx) $script:W1) +
+                   (Format-Cell $ri.NfoFile $script:W2) +
+                   (Format-Cell $old $script:W3) +
+                   (Format-Cell $ri.NewValue $script:W4) +
+                   $opText
+            Write-Host ("  " + $row)
+            $ridx++
         }
-        $row = (PadTo ("{0,-3}" -f $ridx) $script:W1) +
-               (Format-Cell $ri.NfoFile $script:W2) +
-               (Format-Cell $old $script:W3) +
-               (Format-Cell $ri.NewValue $script:W4) +
-               $opText
-        Write-Host ("  " + $row)
-        $ridx++
+        Write-Host "  $(col_a_line $tableSep)"
+    } else {
+        Write-Host "  $(col_a_success '✅  本次没有需要变更的 nfo（全部内外一致）。')"
     }
-    Write-Host "  $(col_a_line $tableSep)"
+
+    if ($sameSkip -gt 0) {
+        Write-Host "  $(col_a_text_muted "另有 $sameSkip 组内外一致，已跳过")"
+    }
 
     # ---- 事后菜单 ----
     $modifiedCount = ($resultItems | Where-Object { $_.Status -eq 'Modified' }).Count
