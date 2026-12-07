@@ -6,6 +6,60 @@
 
 ---
 
+## v6.6 — 2026-12-07
+
+### 一句话概括
+
+`nfo_sync_clean` 增加 NFO 同步的递归开关与「需修改列表」（按文件夹分组、前 5 组、超 5 组生成清单 txt），孤立清理保持仅当前文件夹；同时修复 SMB/长路径下的路径与备份问题、`&amp;` 误判，主菜单显示整体版本号。
+
+---
+
+### 新增
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | 主菜单 | 标题行显示整体版本号（从 `CHANGELOG.md` 第一条 `## vX.Y.Z` 读取，单一来源） |
+| 2 | `nfo_sync_clean` | NFO 同步支持递归子文件夹（默认关、不记忆，仅 NFO 同步询问；孤立清理固定仅当前文件夹） |
+| 3 | `nfo_sync_clean` | 递归时按文件夹分组配对，孤立判定不跨文件夹 |
+| 4 | `nfo_sync_clean` | 「需修改列表」：按文件夹分组（序号 / 视频文件 / 当前title），问题最多的文件夹排组1；前 5 组直接显示，超过 5 组生成 `nfo_pending_*.txt` 并提示核对 |
+| 5 | `nfo_sync_clean` | 统计行「共 X 组配对（Y 组文件夹），其中 Z 组需处理（W 组文件夹）」，屏幕与 txt 一致 |
+| 6 | `nfo_sync_clean` | 孤立清理前检测「文件夹内无视频」并警示确认，防止误选图包/素材目录误删 |
+
+### 修复
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `nfo_sync_clean` / `time_add` / `time_clear` / `top_finder` / `tt.ps1` | 统一用 `$PWD.ProviderPath` 替代 `$PWD.Path`，修复 SMB/UNC 下路径带 `Microsoft.PowerShell.Core\FileSystem::` 前缀导致 txt 写出失败 |
+| 2 | `nfo_sync_clean` / `time_add` / `time_clear` | 读取 nfo `<title>` / `<sorttitle>` 后做 XML 反解码，修复 `&amp;` 被误判为不一致、反复重写 |
+| 3 | `nfo_sync_clean` | nfo 备份/还原改用 `File.Copy`；标准 `.bak` 名写不进去时回退为「原名减末尾 10 字符 + .nfo.bak」；备份失败明确提示并跳过写入 |
+| 4 | `nfo_sync_clean` | 备份/还原支持 `\\?\` 长路径前缀（本地与 UNC） |
+
+### 优化
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `nfo_sync_clean` | 全部一致时不再弹出处理方式菜单，直接提示返回 |
+| 2 | `nfo_sync_clean` | 去掉「全覆盖重写」选项；执行时一致项静默跳过，结果表只列实际修改/失败项 |
+| 3 | `nfo_sync_clean` | 递归进度按文件夹打印，确保最后一个文件夹（即使无视频）也能显示到 n/n；单文件夹不显示文件夹进度 |
+| 4 | `nfo_sync_clean` | 孤立清理固定仅当前文件夹；菜单文案缩短避免折行 |
+| 5 | 全部模块 | 面向用户的「目录」统一为「文件夹」（处理文件夹 / 当前文件夹 / 子文件夹 / 扫描根文件夹 / 输出文件夹） |
+
+---
+
+### 模块版本对照表（v6.6）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\ui\ui.ps1` | v7.2 | 787 | ✅ |
+| `modules\common\common.ps1` | v1.0 | 150 | ✅ |
+| `modules\time_add.ps1` | v5.37 | 1602 | ✅ |
+| `modules\time_clear.ps1` | v1.2 | 859 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.0 | 801 | ✅ |
+| `modules\cn_to_arabic.ps1` | v2.1 | 280 | ✅ |
+| `modules\ext_lower.ps1` | v2.1 | 273 | ✅ |
+| `modules\lnk_replace.ps1` | v2.1 | 401 | ✅ |
+
+---
 ## v6.5.1 — 2026-12-06
 
 ### 一句话概括

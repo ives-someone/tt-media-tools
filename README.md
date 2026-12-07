@@ -105,7 +105,7 @@
 |---|---|---|
 | 1 | `modules\time_add.ps1` | **添加时长**。三种模式：开头 / 结尾 / 仅时长（不保留原名）。可选 Emby 配图与 NFO 标签跟随改名 |
 | 2 | `modules\time_clear.ps1` | **清理时长文字**。两种模式：只保留时间（新名含时间，位置可选开头/结尾/任意）、删除时间片断（保留其余文本） |
-| 3 | `modules\nfo_sync_clean.ps1` | **Emby nfo 同步与孤立文件清理**。同步同名 nfo 的 `<title>` / `<sorttitle>`；清理无同名视频的 nfo / 图片，默认跳过、删除前 `.bak`、可撤销 |
+| 3 | `modules\nfo_sync_clean.ps1` | **Emby nfo 同步与孤立文件清理**。同步同名 nfo 的 `<title>` / `<sorttitle>`（支持递归，按文件夹分组出「需修改列表」，前 5 组直接显示、超 5 组生成清单 txt）；孤立清理仅当前文件夹，默认跳过、删除前 `.bak`、可撤销 |
 | 4 | `modules\nfo_export.ps1` | **NFO 资产盘点**。递归扫描 NFO，提取时长 / 编码 / 分辨率 / 码率等导出 CSV，供 Excel 筛选排序 |
 | 5 | `modules\top_finder.ps1` | **TOP XX 查找排序**。按大小 / 码率 / 分辨率 / 时长排序，支持多层漏斗筛选、二次排序、导出 TXT；另有 AI 驱动的非交互模式。命令行短名 `maxm.ps1` 保留为等价入口 |
 | 6 | `modules\video_tool.ps1` | **视频合并 / 转码**。合并：当前目录多段首尾拼接，参数一致 `-c copy` 无损秒合，不一致改有损（H.265/H.264，QSV ICQ/CBR 或 CPU CRF）并统一分辨率 / 帧率。转码：逐个文件按同一套预设重编码，保持原分辨率，帧率可保持或自定义 |
@@ -118,6 +118,7 @@
 | 文件 | 作用 |
 |---|---|
 | `modules\ui\ui.ps1` | 公共 UI 框架：配色体系、横向 / 竖向菜单、清屏、分隔线 |
+| `modules\common\common.ps1` | 公共基础函数：视频/附属文件扩展名白名单、NFO 编码探测、XML 转义与反解码、附属文件配对判定 |
 | `modules\ui\ui_colors.ps1` | 配色预览工具（调试用），运行后直观展示所有配色函数的实际效果，类似调色盘 |
 | `modules\maxm.ps1` | `top_finder.ps1` 的兼容入口（3 行转发器），供命令行短名调用与 AI 模板使用 |
 
