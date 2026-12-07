@@ -155,7 +155,7 @@ function Show-NfoPendingList {
 
     if ($pending.GroupCount -gt $showCount) {
         $modeText = if ($IsRecurse) { '模式：递归子文件夹（不递归的直接终端窗口里预览了，不会出现在这里）' } else { '模式：仅当前文件夹' }
-        $headStat = "# 有 $($pending.GroupCount) 组文件夹内 nfo 需要处理（不一致 / 编码异常）"
+        $headStat = "# $statLine"
         $txtPath = Save-PendingList -Lines $pending.Lines -Title $modeText -ExtraHead @($headStat)
         $txtName = [System.IO.Path]::GetFileName($txtPath)
         Write-Host "  $(col_a_warning "nfo 不一致的视频文件夹数量超过 5 组，请打开当前路径下生成的 $txtName 查看完整列表")"
