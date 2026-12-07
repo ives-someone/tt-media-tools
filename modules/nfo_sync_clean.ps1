@@ -42,6 +42,17 @@ v4.0：全面重写，对齐整套工具的 UI 规范与 nfo 写入安全规范�
 
 # Show-MenuTitle 已移至 ui.ps1
 
+# 长路径：必要时加 \\?\ 前缀（本地 C:\...；UNC \\server\share\... -> \\?\UNC\server\share\...）
+# 用于 .nfo.bak 这类“原路径 + 4 字符”后可能超过 260 的情况
+function ConvertTo-LongPath {
+    param([string]$Path)
+    if ([string]::IsNullOrEmpty($Path)) { return $Path }
+    if ($Path -match '^\\\\\?\\') { return $Path }
+    if ($Path -match '^\\\\') { return '\\?\UNC\' + $Path.Substring(2) }
+    if ($Path -match '^[A-Za-z]:\\') { return '\\?\' + $Path }
+    return $Path
+}
+
 # ========== 扫描范围与分组（默认仅当前目录；递归时按目录分组，孤立判定不跨目录） ==========
 function Get-ScopeFiles {
     param([bool]$Recurse)
@@ -632,11 +643,13 @@ while ($true) {
                 continue
             }
 
-            # 备份：已存在则不覆盖，保留最早的原始版本；用 File.Copy 避免 Copy-Item 对特殊路径解析问题
+            # 备份：已存在则不覆盖，保留最早的原始版本；用 File.Copy + \\?\ 前缀支持超长路径
             $bakPath = $wi.NfoFullPath + ".bak"
-            if (-not (Test-Path -LiteralPath $bakPath)) {
+            $srcLong = ConvertTo-LongPath $wi.NfoFullPath
+            $bakLong = ConvertTo-LongPath $bakPath
+            if (-not [System.IO.File]::Exists($bakLong)) {
                 try {
-                    [System.IO.File]::Copy($wi.NfoFullPath, $bakPath, $true)
+                    [System.IO.File]::Copy($srcLong, $bakLong, $true)
                     Write-Host "  $(col_a_text_muted "📋 已备份：$bakPath")"
                 } catch {
                     Write-Host "  $(col_a_error "❌ $($wi.NfoFile) | 备份失败，已跳过写入（路径可能过长或含非法字符）：$($_.Exception.Message)")"
@@ -737,7 +750,7 @@ while ($true) {
                 continue
             }
             try {
-                [System.IO.File]::Copy($bakPath, $ri.NfoFullPath, $true)
+                [System.IO.File]::Copy((ConvertTo-LongPath $bakPath), (ConvertTo-LongPath $ri.NfoFullPath), $true)
                 Remove-Item -LiteralPath $bakPath -Force -ErrorAction SilentlyContinue
                 Write-Host "  $(col_a_success "↩ $($ri.NfoFile) | 已还原")"
                 $undoOk++
