@@ -453,7 +453,7 @@ while ($true) {
     Show-MenuTitle '功能选择'
     $funcOpts = @(
         @{ Label = '[1] NFO 同步（刷新同名 nfo 的 title / sorttitle）'; Value = 'sync' }
-        @{ Label = '[2] 孤立文件清理（无同名视频的 nfo / 图片，仅当前文件夹）'; Value = 'orphan' }
+        @{ Label = '[2] 孤立文件清理（仅当前文件夹）'; Value = 'orphan' }
         @{ Label = '[q] 返回主菜单'; Value = 'exit' }
     )
     $func = Select-Horizontal -Options $funcOpts -Prompt '' -InitialIndex 0
