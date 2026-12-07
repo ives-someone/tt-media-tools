@@ -219,15 +219,27 @@ function Get-NfoWorkItems {
     param([hashtable]$Groups)
     $items = @()
     $dirs = @($Groups.Keys | Sort-Object)
+    $multiDir = ($dirs.Count -gt 1)
+    $printed = $false
     $dirIdx = 0
     foreach ($dir in $dirs) {
         $dirIdx++
         $files = $Groups[$dir]
         $videoList = @($files | Where-Object { $videoExts -contains $_.Extension.TrimStart('.').ToLower() })
+        # 每个目录都先报一次文件夹进度，保证最后一个目录（哪怕没有视频）也能走到 n/n
+        if ($multiDir) {
+            Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo [文件夹 $dirIdx/$($dirs.Count)] ...") + "  ")
+            $printed = $true
+        }
         $vidIdx = 0
         foreach ($vid in $videoList) {
             $vidIdx++
-            Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo [文件夹 $dirIdx/$($dirs.Count)] 视频 $vidIdx/$($videoList.Count)：$(Format-TruncatedName -name $vid.Name -maxWidth 40)") + "  ")
+            if ($multiDir) {
+                Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo [文件夹 $dirIdx/$($dirs.Count)] 视频 $vidIdx/$($videoList.Count)：$(Format-TruncatedName -name $vid.Name -maxWidth 40)") + "  ")
+            } elseif ($videoList.Count -gt 1) {
+                Write-Host -NoNewline ("`r  " + (col_a_text_muted "读取 nfo 视频 $vidIdx/$($videoList.Count)：$(Format-TruncatedName -name $vid.Name -maxWidth 40)") + "  ")
+                $printed = $true
+            }
             $vidBase = $vid.BaseName
             if (Test-ArtBaseName -BaseName $vidBase) { continue }
 
@@ -260,7 +272,7 @@ function Get-NfoWorkItems {
             }
         }
     }
-    if ($dirs.Count -gt 0) { Write-Host "" }
+    if ($printed) { Write-Host "" }
     return $items
 }
 
