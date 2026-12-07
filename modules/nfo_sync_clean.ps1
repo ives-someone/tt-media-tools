@@ -401,12 +401,15 @@ while ($true) {
     $workItems = @(Get-NfoWorkItems -Groups $groups)
 
     # 递归模式：先落盘清单并等确认，确认后才进入原有预览与处理流程
+    # 清单只列“需要处理”的配对（需修改 / 无标签 / 编码异常）；内外一致的省略
     if ($doRecurse -and $workItems.Count -gt 0) {
         $listLines = @()
+        $sameCount = 0
         foreach ($wi in $workItems) {
             $cur = if ($null -eq $wi.OldTitle) { '[无标签]' } else { $wi.OldTitle }
             $diff = ($null -ne $wi.OldTitle) -and ($wi.OldTitle.Trim() -ne $wi.NewBaseName.Trim())
             $status = if (-not $wi.Readable) { '编码无法识别' } elseif ($diff) { '需修改' } elseif ($null -eq $wi.OldTitle) { '无标签' } else { '一致' }
+            if ($status -eq '一致') { $sameCount++; continue }
             $listLines += "视频：$($wi.VideoName)"
             $listLines += "NFO ：$($wi.NfoFullPath)"
             $listLines += "当前 title：$cur"
@@ -414,8 +417,16 @@ while ($true) {
             $listLines += "状态：$status"
             $listLines += ""
         }
-        $txtPath = Save-PendingList -Lines $listLines -Title 'NFO 同步待确认清单（递归扫描）'
-        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单内为递归扫描到的视频/nfo 配对；确认后进入原有预览与处理流程。')) {
+        if ($listLines.Count -eq 0) {
+            Write-Host "  $(col_a_success "✅  递归扫描完成：$($workItems.Count) 组配对内外均已一致，无需处理。")"
+            Wait-AnyKey "  按任意键返回..."
+            continue
+        }
+        if ($sameCount -gt 0) {
+            $listLines = @("# 另有 $sameCount 组配对内外已一致，未在清单中列出", "") + $listLines
+        }
+        $txtPath = Save-PendingList -Lines $listLines -Title 'NFO 同步待确认清单（递归扫描，仅列出需处理的配对）'
+        if (-not (Confirm-PendingList -TxtPath $txtPath -Hint '清单仅列出内外不一致 / 无标签 / 编码异常的配对（一致的已省略）；确认后进入原有预览与处理流程。')) {
             continue
         }
     }
