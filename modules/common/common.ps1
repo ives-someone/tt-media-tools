@@ -17,7 +17,9 @@ TT_Media_Tools 业务公共逻辑（无 UI、无副作用）
     . (Join-Path $PSScriptRoot "ui\ui.ps1")
     . (Join-Path $PSScriptRoot "common.ps1")
 
-版本：v1.0（2026-11-11）
+版本：v1.2（2026-12-08）
+     v1.2（2026-12-08）：新增 Install-FfmpegWithWinget，
+        供 install.ps1 与 video_tool.ps1 共用（winget 安装 Gyan.FFmpeg）。
 #>
 
 # ========== 视频 / 附属文件扩展名 ==========
@@ -147,4 +149,70 @@ function Test-ArtBaseNameLinkedToVideo {
         return ($VideoBases -contains $Matches[1])
     }
     return (Test-ArtBaseName -BaseName $BaseName)
+}
+# ========== FFmpeg 一键安装（winget） ==========
+<#
+.SYNOPSIS
+    用 winget 安装 Gyan.FFmpeg（同时含 ffmpeg.exe 与 ffprobe.exe）。
+
+.DESCRIPTION
+    1、确认 winget 存在，否则直接返回失败说明；
+    2、执行 winget install --id Gyan.FFmpeg（自动接受源 / 包协议，不再二次询问）；
+    3、winget 只写注册表里的用户 PATH，当前会话不会自动生效，
+       这里重读 Machine + User 的 PATH 覆盖 $env:PATH；
+    4、仍找不到时，到 %LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg* 下兜底找目录。
+
+    函数自身不打印界面文字（winget 的输出会照常显示在控制台），
+    结果通过 Ok / Message 交给调用方决定怎么提示。
+
+.OUTPUTS
+    [PSCustomObject] @{ Ok = [bool]; Message = '说明' }
+
+.EXAMPLE
+    PS> $r = Install-FfmpegWithWinget
+    PS> if ($r.Ok) { '已装好' } else { $r.Message }
+#>
+function Install-FfmpegWithWinget {
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if (-not $winget) {
+        return [PSCustomObject]@{ Ok = $false; Message = '未找到 winget；请按下方下载指引手动安装' }
+    }
+
+    $wingetArgs = @('install', '--id', 'Gyan.FFmpeg', '-e', '--accept-source-agreements', '--accept-package-agreements')
+    $code = 0
+    try {
+        & $winget.Source @wingetArgs
+        $code = $LASTEXITCODE
+    } catch {
+        return [PSCustomObject]@{ Ok = $false; Message = ('winget 执行失败：' + $_.Exception.Message) }
+    }
+
+    # 刷新当前会话的 PATH：winget 只改注册表，本会话不会自动生效
+    try {
+        $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $user    = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $env:PATH = (@($machine, $user) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ';'
+    } catch { }
+
+    # 兜底：winget 的 portable 包可能只解压到 WinGet\Packages 下，没加进 PATH
+    if (-not (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) {
+        $pkgRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
+        if (Test-Path -LiteralPath $pkgRoot) {
+            $hit = @(Get-ChildItem -LiteralPath $pkgRoot -Directory -Filter 'Gyan.FFmpeg*' -ErrorAction SilentlyContinue |
+                     ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -Filter 'ffmpeg.exe' -ErrorAction SilentlyContinue }) |
+                   Select-Object -First 1
+            if ($hit) { $env:PATH = $env:PATH.TrimEnd(';') + ';' + $hit.DirectoryName }
+        }
+    }
+
+    $ffOk = [bool](Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)
+    $fpOk = [bool](Get-Command ffprobe.exe -ErrorAction SilentlyContinue)
+
+    if ($ffOk -and $fpOk) {
+        return [PSCustomObject]@{ Ok = $true; Message = '已找到 ffmpeg.exe / ffprobe.exe' }
+    }
+    if ($code -ne 0) {
+        return [PSCustomObject]@{ Ok = $false; Message = ("winget 退出码 $code（可能已装过或网络失败）") }
+    }
+    return [PSCustomObject]@{ Ok = $false; Message = 'winget 已执行，但当前会话还找不到 ffmpeg，请重开终端后再检测' }
 }

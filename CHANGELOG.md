@@ -6,6 +6,68 @@
 
 ---
 
+## v6.7 — 2026-12-08
+
+### 一句话概括
+
+新增「文件夹列表导出」小工具，补上 NVENC 显卡编码（GTX 10 系以上）与 winget 一键安装 FFmpeg；HEVC 输出统一加 `hvc1` 标记。
+
+---
+
+### 新增
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `folder_list` | **文件夹列表导出**（`[0]` 其他小工具集合第 4 项）—— 把当前文件夹的文件名 / 文件夹名写入 `list.txt`：首行文件夹名 + 50 个 `=` 分隔线，文件夹名以 `\` 结尾，文件在前、文件夹在后并按自然排序；默认仅当前文件夹，可选递归并指定层级（默认无限）；跳过隐藏 / 系统文件与自身产物；已有 `list.txt` 时改用 `list_时间.txt`，绝不覆盖；UTF-8 BOM + CRLF，写入后可撤销 |
+| 2 | `video_tool` | **NVENC 显卡编码**（NVIDIA GTX 10 系以上）—— 对 `hevc_nvenc` / `h264_nvenc` 先真实试编码，通过才在编码方式菜单出现 `[n]NVENC 质量（cq）`；参数为 `-rc vbr -cq N -b:v 0`、`-preset p4 -tune hq`、`-rc-lookahead 20 -spatial-aq 1 -aq-strength 8`；检测结果同样缓存进 `config.env` |
+| 3 | `install.ps1` / `video_tool` | **winget 一键安装 FFmpeg** —— 环境管理主菜单新增 `[3]`，菜单 6 缺 ffmpeg 时新增 `[w]`；直接执行 `winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements`（含 ffmpeg + ffprobe），装完自动刷新当前会话 PATH 并重新检测 |
+| 4 | `common` | 新增 `Install-FfmpegWithWinget`，由 `install.ps1` 与 `video_tool` 共用 |
+
+---
+
+### 优化
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `video_tool` | HEVC 输出统一加 `-tag:v hvc1`（Apple / QuickTime 不认默认的 `hev1`）；转码路径加 `-map_metadata 0`，保留拍摄时间等元数据 |
+| 2 | `video_tool` | 编码方式菜单按本机实际能力生成：NVENC / QSV 可用才列出，两者都不可用时才自动落 CPU CRF |
+| 3 | `video_tool` | 新增配置项 `nvencCq`（默认 28 ≈ x265 CRF 22，范围 19~35，越界回退并告警）；旧配置缺该字段时自动补默认值 |
+| 4 | `install.ps1` | 下载指引里的 winget 一项改为「回主菜单选 [3]」，与实际菜单对齐 |
+| 5 | `folder_list` | 递归层级可选 1/2/3…，统计行显示「范围：递归 N 层 / 仅当前文件夹」 |
+
+---
+
+### 已知限制（v6.7）
+
+| 场景 | 说明 |
+|---|---|
+| NVENC 编码体积 | 同画质下比 `libx265` 大约 20%~40%，是用体积换速度；只适合上传 / 移动端回看，存档不建议 |
+| NVENC 解码 | 只做硬件编码，未加 `-hwaccel cuda` 解码加速（涉及滤镜链与像素格式，留待后续） |
+| 音频策略 | 保持「源音频是 AAC 就 copy，其余转 AAC」，不强制重编码；需要统一 128k 请自行改用其他工具 |
+| 一键按上次 + ICQ | 配置记忆的是 `icq` 但本机 QSV 不可用时，会落到 `libx265`，其 `-global_quality` 被 FFmpeg 忽略、实际按默认 CRF 编码；此时请改选 `[c]CRF` 或 NVENC |
+
+---
+
+### 模块版本对照表（v6.7）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\ui\ui.ps1` | v7.2 | 787 | ✅ |
+| `modules\common\common.ps1` | v1.2 | 218 | ✅ |
+| `modules\time_add.ps1` | v5.37 | 1602 | ✅ |
+| `modules\time_clear.ps1` | v1.2 | 859 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.0 | 801 | ✅ |
+| `modules\cn_to_arabic.ps1` | v2.1 | 280 | ✅ |
+| `modules\ext_lower.ps1` | v2.1 | 273 | ✅ |
+| `modules\lnk_replace.ps1` | v2.1 | 401 | ✅ |
+| `modules\folder_list.ps1` | v1.2 | 349 | ✅ |
+| `modules\video_tool.ps1` | v1.11 | 2555 | ✅ |
+| `install.ps1` | v2.4 | 486 | ✅ |
+| `tt.ps1` | v4.3 | 268 | ✅ |
+
+---
+---
+
 ## v6.6 — 2026-12-07
 
 ### 一句话概括

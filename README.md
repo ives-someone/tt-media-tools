@@ -38,6 +38,7 @@
 | 1 | `modules\ext_lower.ps1` | 文件扩展名规整，把 `.MP4` 等大写扩展名批量转小写 |
 | 2 | `modules\cn_to_arabic.ps1` | 文件名 / 文件夹名里的汉字数字转阿拉伯数字 |
 | 3 | `modules\lnk_replace.ps1` | 快捷方式 lnk 目标路径批量替换 |
+| 4 | `modules\folder_list.ps1` | 文件夹列表导出，把当前文件夹的文件名 / 文件夹名写入 `list.txt` |
 
 除主菜单外，所有子菜单统一支持：`←→` 或 `↑↓` 移动、字母 / 数字直达、`Enter` 确认、`q` / `Esc` 退出。
 
@@ -66,7 +67,7 @@
 - **GitHub 构建（国内相对快）**：<https://github.com/BtbN/FFmpeg-Builds/releases/latest>
   在 `Windows (x86_64)` 下选 **GPL, static** 的 zip（文件名形如 `ffmpeg-n9.0-latest-win64-gpl-9.0.zip`），解压后取 `bin\ffmpeg.exe` 与 `bin\ffprobe.exe`
 - 备用站点：<https://www.gyan.dev/ffmpeg/builds/> → `ffmpeg-release-essentials.zip` → 取其中的 `bin\ffprobe.exe`
-- 或用 winget：`winget install Gyan.FFmpeg`
+- 或运行 `install.bat`，在主菜单选 `[3]` 用 winget 一键安装（装完自动刷新 PATH 并重新检测）
 
 **放置**（推荐方式）：
 
@@ -112,6 +113,7 @@
 | 0-1 | `modules\ext_lower.ps1` | **扩展名规整**。把 `.MP4` / `Png` 等大写扩展名批量转小写，可选递归 |
 | 0-2 | `modules\cn_to_arabic.ps1` | **汉字数字转换**。把文件名里的「一、二 …… 十」转成「01、02 ……10」，支持十一 / 二十三 等组合 |
 | 0-3 | `modules\lnk_replace.ps1` | **快捷方式批量替换**。批量修改 `.lnk` 的目标路径 / 起始位置 / 参数，适配 NAS 迁移、盘符变更；支持预览、撤销、目标存在性检查 |
+| 0-4 | `modules\folder_list.ps1` | **文件夹列表导出**。把当前文件夹的文件名 / 文件夹名写成 `list.txt`（首行文件夹名 + 50 个 `=` 分隔线，文件夹名带反斜杠后缀），默认只当前层，可选递归并指定层级；已有 `list.txt` 时改用 `list_时间.txt`，不覆盖 |
 
 **公共模块**（不由菜单直接调用）：
 
@@ -133,7 +135,7 @@
 | `install.bat` | 环境管理入口（双击运行），实际逻辑在 `install.ps1` |
 | `install.ps1` | 环境管理逻辑：加入 / 移出用户 PATH、检测 ffprobe、支持 `tools\` 目录 |
 | `tools\` | 放置 `ffmpeg.exe` / `ffprobe.exe` 的目录（其中的 exe / dll 不进仓库） |
-| `modules\*.ps1` | 9 个子功能脚本 |
+| `modules\*.ps1` | 10 个子功能脚本 |
 | `modules\ui\*.ps1` | 公共 UI 框架与配色预览工具 |
 | `blacklist.txt` | 扫描黑名单模板（仅 `top_finder.ps1` 使用） |
 | `自然语言 → maxm.ps1 参数映射 Prompt 模板.txt` | 喂给在线 AI，把自然语言需求翻译成一条 `maxm.ps1` 命令行 |

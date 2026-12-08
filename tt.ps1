@@ -50,6 +50,8 @@ v4.1：主菜单重排为 1~5 + 视频工具(6) + [0] 其他小工具集合。
     依赖 ui.ps1 v7.0 的数字标签（支持 [0] 直达）。
 v4.2：启动时探针检测 modules 下脚本是否带“网络下载”标记（MOTW），
     有则批量解锁；已解锁时只做一次流检测，几乎零开销。
+v4.3：其他小工具集合新增第 4 项「文件夹列表导出」（modules\folder_list.ps1），
+    导出当前文件夹的文件名/文件夹名到 list.txt；底部直达提示改为 [1-4]。
 ============================================================
 #>
 
@@ -158,7 +160,8 @@ function Invoke-ToolSubmenu {
     $subOptions = @(
         "[1]文件扩展名规整，将大写扩展名批量转换为小写",
         "[2]文件名、文件夹内汉字数字批量替换为阿拉伯数字",
-        "[3]快捷方式lnk目标路径批量替换（不完善，不认乱码）"
+        "[3]快捷方式lnk目标路径批量替换（不完善，不认乱码）",
+        "[4]文件夹列表导出，当前文件夹文件名/文件夹名写入 list.txt"
     )
     # 缩放重绘时要原样恢复标题区，行序必须与上面绘制的一致
     $subHeader = @(
@@ -170,7 +173,7 @@ function Invoke-ToolSubmenu {
         ""
     )
     try {
-        $pick = Arrow-Menu -Options $subOptions -DefaultIndex 0 -Footer1 "  $(col_a_line (sep_weak))" -Footer2 "  $(col_a_text '[↑↓]移动  [1-3]直达  [Enter]确认  [q/Esc]返回主菜单')" -Header $subHeader
+        $pick = Arrow-Menu -Options $subOptions -DefaultIndex 0 -Footer1 "  $(col_a_line (sep_weak))" -Footer2 "  $(col_a_text '[↑↓]移动  [1-4]直达  [Enter]确认  [q/Esc]返回主菜单')" -Header $subHeader
     } catch [System.OperationCanceledException] {
         # q / Esc → 回主菜单
         return
@@ -180,6 +183,7 @@ function Invoke-ToolSubmenu {
         0 { Invoke-Module "ext_lower.ps1" }
         1 { Invoke-Module "cn_to_arabic.ps1" }
         2 { Invoke-Module "lnk_replace.ps1" }
+        3 { Invoke-Module "folder_list.ps1" }
     }
     # 子模块结束后函数返回，主循环重新绘制主菜单
 }

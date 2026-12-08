@@ -8,7 +8,7 @@ TT_Media_Tools 环境管理（由 install.bat 调用，也可直接运行）
   2. 检查 ffprobe.exe 是否可用，缺失时给出下载指引
   3. 若用户把 ffprobe.exe 放在 tools\ 目录，自动把 tools\ 加入 PATH
 
-版本：v2.2（2026-11-07）
+版本：v2.4（2026-12-08）
   v2.0 加入 ffprobe 检测与 tools 目录支持
   v2.1 界面统一到 ui.ps1（标题块 + col_a_* + Arrow-Menu 单键菜单），
        去掉 Read-Host 回车交互；ui.ps1 缺失时降级为单键读取。
@@ -16,6 +16,8 @@ TT_Media_Tools 环境管理（由 install.bat 调用，也可直接运行）
        ffmpeg.exe + ffprobe.exe，两者缺一不可。
   v2.3 启动时批量解除脚本的“网络下载”标记（MOTW），
        解决从 GitHub 下载 zip 后 RemoteSigned 拒绝运行的问题。
+  v2.4 菜单新增 [3] 用 winget 安装 FFmpeg（Gyan.FFmpeg，含 ffmpeg + ffprobe），
+       装完自动刷新当前会话 PATH 并重新检测；实现放在 modules\common\common.ps1。
 ============================================================
 #>
 
@@ -65,6 +67,11 @@ if ($HasUi) {
     function sep              { param([string]$Char = '=', [int]$Len = 60) $Char * $Len }
     function Clear-Screen     { Clear-Host }
 }
+
+# 公共业务逻辑（winget 一键安装等）；文件缺失时不影响其余功能
+$CommonPath = Join-Path $ToolDir 'modules\common\common.ps1'
+$HasCommon  = Test-Path -LiteralPath $CommonPath
+if ($HasCommon) { . $CommonPath }
 
 function Show-Blank {
     if ($HasUi) { Write-Host } else { Write-Host '' }
@@ -182,7 +189,7 @@ function Show-FfprobeAdvice {
     Write-Host "  $(col_a_text_muted '     https://github.com/BtbN/FFmpeg-Builds/releases/latest')"
     Write-Host "  $(col_a_text_muted '     选 Windows x64 的 GPL static 包，取 bin\ffprobe.exe（菜单 6 还要 ffmpeg.exe）')"
     Write-Host "  $(col_a_text_muted '  b）gyan.dev：https://www.gyan.dev/ffmpeg/builds/')"
-    Write-Host "  $(col_a_text_muted '  c）或用 winget：winget install Gyan.FFmpeg')"
+    Write-Host "  $(col_a_text_muted '  c）回主菜单选 [3]，用 winget 自动安装（含 ffmpeg + ffprobe）')"
     Show-Blank
     Write-Host "  $(col_a_text '放置位置（推荐）：')"
     Write-Host "  $(col_a_text_muted ('     把 ffprobe.exe / ffmpeg.exe 放到  ' + $ToolsDir))"
@@ -288,6 +295,68 @@ function Invoke-Install {
 }
 
 # ------------------------------------------------------------
+# 用 winget 安装 FFmpeg（含 ffprobe）
+# ------------------------------------------------------------
+function Invoke-WingetInstall {
+    Clear-Screen
+    Write-Host ''
+    Write-Host ''
+    Write-Host "  $(col_a_title '安装 FFmpeg — winget install Gyan.FFmpeg')"
+    Write-Host "  $(col_a_line (sep))"
+    Show-Blank
+    Write-Host "  $(col_a_text_muted '将执行：winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements')"
+    Write-Host "  $(col_a_text_muted '该包含 ffmpeg.exe 与 ffprobe.exe，约 100+ MB，需要联网。')"
+    Show-Blank
+
+    $go = $false
+    if ($HasUi) {
+        $opts = @(
+            @{ Label = '[y]开始安装'; Value = 'yes' }
+            @{ Label = '[n]取消'; Value = 'no' }
+        )
+        $pick = $null
+        try { $pick = Select-Horizontal -Options $opts -Prompt '' -InitialIndex 0 } catch { $pick = $null }
+        $go = ($pick -eq 'yes')
+    } else {
+        Write-Host '  继续安装？（Y/N）' -NoNewline
+        $go = ((Read-SingleKey) -eq 'Y')
+    }
+
+    if (-not $go) {
+        Show-Blank
+        Write-Host "  $(col_a_text_muted '已取消，未做任何修改。')"
+        Wait-Key '按任意键返回菜单...'
+        return
+    }
+
+    if (-not $HasCommon) {
+        Show-Blank
+        Write-Host "  $(col_a_error '缺少 modules\common\common.ps1，无法执行自动安装')"
+        Wait-Key '按任意键返回菜单...'
+        return
+    }
+
+    Show-Blank
+    Write-Host "  $(col_a_text_muted '开始下载安装，进度见下方 winget 输出...')"
+    Show-Blank
+
+    $res = Install-FfmpegWithWinget
+
+    Show-Blank
+    Write-Host "  $(col_a_line (sep))"
+    if ($res.Ok) {
+        Write-Host "  $(col_a_success '✅ 安装完成：')$(col_a_text $res.Message)"
+        Show-Blank
+        Write-Host "  $(col_a_text '建议重开终端后再运行 tt，PATH 才会对所有新进程生效。')"
+    } else {
+        Write-Host "  $(col_a_error '❌ 安装未完成：')$(col_a_text_muted $res.Message)"
+        Show-Blank
+        Show-FfprobeAdvice
+    }
+    Wait-Key '按任意键返回菜单...'
+}
+
+# ------------------------------------------------------------
 # 卸载
 # ------------------------------------------------------------
 function Invoke-Uninstall {
@@ -377,7 +446,7 @@ while ($true) {
 
     if (-not $HasUi) {
         Show-Blank
-        Write-Host "  $(col_a_text_muted '[1] 安装    [2] 移除    [Q] 退出')"
+        Write-Host "  $(col_a_text_muted '[1] 安装    [2] 移除    [3] 装 FFmpeg    [Q] 退出')"
         Write-Host ''
         Write-Host '  请按键（无需回车）：' -NoNewline
         $key = Read-SingleKey
@@ -385,6 +454,7 @@ while ($true) {
         switch ($key) {
             '1' { Invoke-Install; continue }
             '2' { Invoke-Uninstall; continue }
+            '3' { Invoke-WingetInstall; continue }
             'Q' { return }
             default { continue }
         }
@@ -394,12 +464,13 @@ while ($true) {
     Show-Blank
     $menuLabels = @(
         '[1] 安装 — 将本目录加入用户 PATH',
-        '[2] 移除 — 从用户 PATH 中清除本目录'
+        '[2] 移除 — 从用户 PATH 中清除本目录',
+        '[3] 用 winget 安装 FFmpeg（含 ffprobe）'
     )
     $pick = -1
     try {
         $pick = Arrow-Menu -Options $menuLabels -DefaultIndex 0 `
-            -Footer1 "  $(col_a_text_muted '[↑↓]移动  [1-2]直达  [Enter]确认  [q/Esc]退出')"
+            -Footer1 "  $(col_a_text_muted '[↑↓]移动  [1-3]直达  [Enter]确认  [q/Esc]退出')"
     } catch [System.OperationCanceledException] {
         Write-Host ''
         Write-Host "  $(col_a_text_muted '已退出。')"
@@ -409,6 +480,7 @@ while ($true) {
     switch ($pick) {
         0 { Invoke-Install }
         1 { Invoke-Uninstall }
+        2 { Invoke-WingetInstall }
         default { continue }
     }
 }

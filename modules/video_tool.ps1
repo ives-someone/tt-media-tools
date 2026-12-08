@@ -20,6 +20,10 @@ v1.9（2026-11-11）：清单不再截断——原只显示前 25 个并提示�
        后面的文件看不到、无法选序号；改为全部列出，序号选择照旧。
 v1.10（2026-12-06）：转码预览新增「码率」列（平均码率 = 文件大小 ÷ 时长），
        便于挑出码率过高的文件做压缩；合并预览不显示。
+v1.11（2026-12-08）：新增 NVENC 显卡编码（GTX 10 系以上）：与 QSV 一样先真实试编码，
+       通过才在编码方式菜单里出现，HEVC / H.264 均支持；参数用
+       -rc vbr -cq N -b:v 0 / preset p4 / tune hq / lookahead 20 / spatial-aq 1；
+       HEVC 输出统一加 -tag:v hvc1（Apple 兼容），转码路径加 -map_metadata 0。
     合并：多段首尾拼接，无损 copy 优先，参数不一致时改有损重编码。
     转码：逐个文件按预设重编码，与合并共用 QSV / CRF 参数体系。
 
@@ -86,6 +90,8 @@ v1.10（2026-12-06）：转码预览新增「码率」列（平均码率 = 文�
 【依赖】
     ffmpeg.exe + ffprobe.exe（缺一不可）。
     查找顺序：PATH → tools\ → 工具根目录；ffprobe 优先取 ffmpeg 同目录的副本。
+    缺失时进入菜单会提示，可直接选 [w] 用 winget 安装 Gyan.FFmpeg（两者齐全），
+    装完自动刷新当前会话 PATH 并重新检测，无需重开终端。
 
 【SMB / UNC】
     UNC 路径若 ffprobe 打不开，自动依次尝试 原样 → \\?\UNC\ → 映射盘，
@@ -103,6 +109,7 @@ v1.10（2026-12-06）：转码预览新增「码率」列（平均码率 = 文�
 
 # ========== 加载公共 UI 框架 ==========
 . (Join-Path $PSScriptRoot "ui\ui.ps1")
+. (Join-Path $PSScriptRoot "common\common.ps1")
 
 # ========== 常量与路径 ==========
 $script:VideoExts = @('mp4','mov','mkv','avi','flv','wmv','m4v','ts','mpg','mpeg','f4v','m2ts','mts','webm','rmvb')
@@ -115,13 +122,15 @@ $script:MaxMergedPathLength = 240   # 文件名 + 目录的软上限，避免撞
 
 # 运行时环境状态（只探测一次，后续复用）
 $script:Env = @{
-    Ready    = $false
-    Ffmpeg   = $null
-    Ffprobe  = $null
-    Version  = ''
-    Source   = ''
-    QsvHevc  = $false
-    QsvH264  = $false
+    Ready     = $false
+    Ffmpeg    = $null
+    Ffprobe   = $null
+    Version   = ''
+    Source    = ''
+    QsvHevc   = $false
+    QsvH264   = $false
+    NvencHevc = $false
+    NvencH264 = $false
 }
 
 $script:EncoderList = $null
@@ -142,6 +151,7 @@ function New-EncodingDefaults {
         icq              = 21
         cbrMbps          = 5
         crf              = 22
+        nvencCq          = 28
         qsvPreset        = 'medium'
         cpuPreset        = 'medium'
         audioBitrateKbps = 192
@@ -162,9 +172,11 @@ function Get-DefaultConfig {
             ffmpegVersion = ''
             qsvHevc       = $false
             qsvH264       = $false
+            nvencHevc     = $false
+            nvencH264     = $false
             checkedAt     = ''
         }
-        _help     = 'icq 18-28 | cbrMbps 1-50 | crf 0-51 (lower = better) | preset veryfast..veryslow | outputMode subfolder|source'
+        _help     = 'icq 18-28 | cbrMbps 1-50 | crf 0-51 | nvencCq 19-35 (lower = better) | preset veryfast..veryslow | outputMode subfolder|source'
     }
 }
 
@@ -186,8 +198,8 @@ function Merge-EncodingSection {
     if ($Source.codec -in @('hevc','h264')) { $Target['codec'] = [string]$Source.codec }
     elseif ($null -ne $Source.codec) { $script:ConfigWarnings.Add("${prefix}codec 只能是 hevc / h264，已忽略：$($Source.codec)") }
 
-    if ($Source.rateMode -in @('icq','cbr','crf')) { $Target['rateMode'] = [string]$Source.rateMode }
-    elseif ($null -ne $Source.rateMode) { $script:ConfigWarnings.Add("${prefix}rateMode 只能是 icq / cbr / crf，已忽略：$($Source.rateMode)") }
+    if ($Source.rateMode -in @('icq','cbr','crf','nvenc')) { $Target['rateMode'] = [string]$Source.rateMode }
+    elseif ($null -ne $Source.rateMode) { $script:ConfigWarnings.Add("${prefix}rateMode 只能是 icq / cbr / crf / nvenc，已忽略：$($Source.rateMode)") }
 
     $v = & $checkInt $Source.icq 18 28
     if ($null -ne $v) { $Target['icq'] = $v }
@@ -204,6 +216,10 @@ function Merge-EncodingSection {
     $v = & $checkInt $Source.crf 0 51
     if ($null -ne $v) { $Target['crf'] = $v }
     elseif ($null -ne $Source.crf) { $script:ConfigWarnings.Add("${prefix}crf 超出 0~51，已忽略：$($Source.crf)") }
+
+    $v = & $checkInt $Source.nvencCq 19 35
+    if ($null -ne $v) { $Target['nvencCq'] = $v }
+    elseif ($null -ne $Source.nvencCq) { $script:ConfigWarnings.Add("${prefix}nvencCq 超出 19~35，已忽略：$($Source.nvencCq)") }
 
     $presets = @('veryfast','faster','fast','medium','slow','slower','veryslow')
     if ($Source.qsvPreset -in $presets) { $Target['qsvPreset'] = [string]$Source.qsvPreset }
@@ -324,6 +340,21 @@ function Test-QsvEncoder {
     return ($LASTEXITCODE -eq 0)
 }
 
+# NVENC（NVIDIA）真实可用性：ffmpeg 列表里带 hevc_nvenc 不代表本机有卡或驱动正常
+# （无 N 卡时能列出编码器，真正跑起来却报 Cannot load nvcuda.dll），所以同样试编码
+function Test-NvencEncoder {
+    param([string]$Codec)
+    $enc = if ($Codec -eq 'hevc') { 'hevc_nvenc' } else { 'h264_nvenc' }
+    if (-not (Test-EncoderAvailable $enc)) { return $false }
+    $argv = @(
+        '-hide_banner','-loglevel','error','-nostdin',
+        '-f','lavfi','-i','color=c=black:s=320x240:d=0.2',
+        '-c:v',$enc,'-rc','vbr','-cq','28','-b:v','0','-preset','p4','-f','null','-'
+    )
+    $null = & $script:Env.Ffmpeg @argv 2>&1
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Initialize-Environment {
     if ($script:Env.Ready) {
         return ($null -ne $script:Env.Ffmpeg -and $null -ne $script:Env.Ffprobe)
@@ -356,9 +387,11 @@ function Initialize-Environment {
         if (-not [string]::IsNullOrWhiteSpace([string]$cache['checkedAt'])) {
             $checkedOk = [datetime]::TryParse([string]$cache['checkedAt'], [ref]$checked)
         }
+        # 旧缓存没有 nvenc 字段时视为过期，重新检测一次（升级后首跑）
         if ($checkedOk -and
             [string]$cache['ffmpegPath'] -eq [string]$script:Env.Ffmpeg -and
             [string]$cache['ffmpegVersion'] -eq [string]$script:Env.Version -and
+            $cache.Contains('nvencHevc') -and
             ((Get-Date) - $checked).TotalDays -lt 7) {
             $cacheFresh = $true
         }
@@ -367,14 +400,20 @@ function Initialize-Environment {
     if ($cacheFresh) {
         $script:Env.QsvHevc = [bool]$cache['qsvHevc']
         $script:Env.QsvH264 = [bool]$cache['qsvH264']
+        $script:Env.NvencHevc = [bool]$cache['nvencHevc']
+        $script:Env.NvencH264 = [bool]$cache['nvencH264']
     } else {
         $script:Env.QsvHevc = Test-QsvEncoder -Codec 'hevc'
         $script:Env.QsvH264 = Test-QsvEncoder -Codec 'h264'
+        $script:Env.NvencHevc = Test-NvencEncoder -Codec 'hevc'
+        $script:Env.NvencH264 = Test-NvencEncoder -Codec 'h264'
         if ($null -ne $cache) {
             $cache['ffmpegPath'] = [string]$script:Env.Ffmpeg
             $cache['ffmpegVersion'] = [string]$script:Env.Version
             $cache['qsvHevc'] = [bool]$script:Env.QsvHevc
             $cache['qsvH264'] = [bool]$script:Env.QsvH264
+            $cache['nvencHevc'] = [bool]$script:Env.NvencHevc
+            $cache['nvencH264'] = [bool]$script:Env.NvencH264
             $cache['checkedAt'] = (Get-Date).ToString('o')
             [void](Save-ToolConfig -Config $script:Config)
         }
@@ -1034,6 +1073,10 @@ function New-FilterGraph {
 function Resolve-VideoEncoder {
     param([string]$Codec, [string]$RateMode)
 
+    if ($RateMode -eq 'nvenc') {
+        if ($Codec -eq 'hevc' -and $script:Env.NvencHevc) { return 'hevc_nvenc' }
+        if ($Codec -eq 'h264' -and $script:Env.NvencH264) { return 'h264_nvenc' }
+    }
     if ($RateMode -eq 'icq' -or $RateMode -eq 'cbr') {
         if ($Codec -eq 'hevc' -and $script:Env.QsvHevc) { return 'hevc_qsv' }
         if ($Codec -eq 'h264' -and $script:Env.QsvH264) { return 'h264_qsv' }
@@ -1058,6 +1101,13 @@ function Get-EncoderArgs {
     $args = @('-c:v', $enc)
 
     switch ($Settings.RateMode) {
+        'nvenc' {
+            # NVENC 恒定质量：cq 必须配 -b:v 0 才生效，否则 cq 被码率带走
+            # lookahead / spatial-aq 是画质增强，开销很小
+            $args += @('-rc', 'vbr', '-cq', [string]$Settings.NvencCq, '-b:v', '0',
+                       '-preset', 'p4', '-tune', 'hq',
+                       '-rc-lookahead', '20', '-spatial-aq', '1', '-aq-strength', '8')
+        }
         'icq' {
             # QSV 的质量模式：-global_quality 越低越清晰
             $args += @('-global_quality', [string]$Settings.Icq, '-preset', $Settings.QsvPreset)
@@ -1076,6 +1126,9 @@ function Get-EncoderArgs {
             }
         }
     }
+
+    # HEVC 默认 tag 是 hev1，Apple / QuickTime 不认；统一标记成 hvc1
+    if ($Settings.Codec -eq 'hevc') { $args += @('-tag:v', 'hvc1') }
 
     return $args
 }
@@ -1284,6 +1337,7 @@ function New-SettingsFromConfig {
         Icq       = [int]$cfg['icq']
         CbrMbps   = [double]$cfg['cbrMbps']
         Crf       = [int]$cfg['crf']
+        NvencCq   = $(if ($cfg['nvencCq']) { [int]$cfg['nvencCq'] } else { 28 })
         QsvPreset = $cfg['qsvPreset']
         CpuPreset = $cfg['cpuPreset']
         AudioKbps = [int]$cfg['audioBitrateKbps']
@@ -1334,28 +1388,35 @@ function Read-ReencodeSettings {
 
     # ---- 选单3：编码方式 ----
     $rateMode = $null
-    $qsvForCodec = if ($codecPick -eq 'hevc') { $script:Env.QsvHevc } else { $script:Env.QsvH264 }
+    $qsvForCodec   = if ($codecPick -eq 'hevc') { $script:Env.QsvHevc } else { $script:Env.QsvH264 }
+    $nvencForCodec = if ($codecPick -eq 'hevc') { $script:Env.NvencHevc } else { $script:Env.NvencH264 }
 
-    if (-not $qsvForCodec) {
-        # 硬件不可用时 ICQ / CBR 无意义，直接落到 CPU CRF，省一步选择
-        Write-Host "  $(col_a_warning '⚠  未检测到可用的 QSV 硬件编码，已自动使用 CPU CRF 模式')"
+    if (-not $qsvForCodec -and -not $nvencForCodec) {
+        # 硬件不可用时质量档无意义，直接落到 CPU CRF，省一步选择
+        Write-Host "  $(col_a_warning '⚠  未检测到可用的硬件编码（QSV / NVENC），已自动使用 CPU CRF 模式')"
         Write-Host
         $rateMode = 'crf'
     } else {
         Show-MenuTitle '编码方式'
-        Write-Host "  $(col_a_text_muted 'ICQ / CBR 走 GPU，CRF 走 CPU')"
+        Write-Host "  $(col_a_text_muted 'NVENC / ICQ / CBR 走显卡，CRF 走 CPU')"
         Write-Host
-        $rateDefault = switch ($cfg['rateMode']) {
-            'cbr' { 1 }
-            'crf' { 2 }
-            default { 0 }
+
+        # 只列出本机真实可用的硬件编码方式
+        $rateOpts = @()
+        if ($nvencForCodec) { $rateOpts += @{ Label = '[n]NVENC 质量（cq）'; Value = 'nvenc' } }
+        if ($qsvForCodec) {
+            $rateOpts += @{ Label = '[i]ICQ 质量（QSV）'; Value = 'icq' }
+            $rateOpts += @{ Label = '[b]CBR 码率（QSV）'; Value = 'cbr' }
         }
-        $rateOpts = @(
-            @{ Label = '[i]ICQ 质量'; Value = 'icq' }
-            @{ Label = '[b]CBR 码率'; Value = 'cbr' }
-            @{ Label = '[c]CRF 质量'; Value = 'crf' }
-            @{ Label = '[q/Esc]取消'; Value = 'cancel' }
-        )
+        $rateOpts += @{ Label = '[c]CRF 质量（CPU）'; Value = 'crf' }
+        $rateOpts += @{ Label = '[q/Esc]取消'; Value = 'cancel' }
+
+        # 默认落在上次用过的编码方式；本机不可用时回落到第一项
+        $rateDefault = 0
+        for ($i = 0; $i -lt $rateOpts.Count; $i++) {
+            if ($rateOpts[$i]['Value'] -eq [string]$cfg['rateMode']) { $rateDefault = $i; break }
+        }
+
         $ratePick = Select-Horizontal -Options $rateOpts -Prompt '' -InitialIndex $rateDefault
         if ($null -eq $ratePick -or $ratePick -eq 'cancel') { return $null }
         $rateMode = $ratePick
@@ -1363,11 +1424,15 @@ function Read-ReencodeSettings {
 
     # ---- 选单4：数值 ----
     Show-MenuTitle '质量参数'
-    $icq = [int]$cfg['icq']
-    $cbr = [double]$cfg['cbrMbps']
-    $crf = [int]$cfg['crf']
+    $icq     = [int]$cfg['icq']
+    $cbr     = [double]$cfg['cbrMbps']
+    $crf     = [int]$cfg['crf']
+    $nvencCq = $(if ($cfg['nvencCq']) { [int]$cfg['nvencCq'] } else { 28 })
 
     switch ($rateMode) {
+        'nvenc' {
+            $nvencCq = Read-NumberInput -Prompt "请输入 NVENC cq 19~35（越小越清晰，28 约等于 x265 CRF 22，回车默认 $nvencCq）" -Min 19 -Max 35 -Default $nvencCq
+        }
         'icq' {
             $icq = Read-NumberInput -Prompt "请输入 ICQ 质量 18~28（越小越清晰，回车默认 $icq）" -Min 18 -Max 28 -Default $icq
         }
@@ -1405,6 +1470,7 @@ function Read-ReencodeSettings {
     $cfg['icq'] = $icq
     $cfg['cbrMbps'] = $cbr
     $cfg['crf'] = $crf
+    $cfg['nvencCq'] = $nvencCq
     if ($Section -eq 'transcode') { $cfg['frameRate'] = $frameRate }
     [void](Save-ToolConfig -Config $Config)
 
@@ -1414,6 +1480,7 @@ function Read-ReencodeSettings {
         Icq        = $icq
         CbrMbps    = $cbr
         Crf        = $crf
+        NvencCq    = $nvencCq
         QsvPreset  = $cfg['qsvPreset']
         CpuPreset  = $cfg['cpuPreset']
         AudioKbps  = $cfg['audioBitrateKbps']
@@ -1425,6 +1492,7 @@ function Get-RateModeText {
     param($Settings)
     $target = if ($Settings.Codec -eq 'hevc') { 'H.265 / HEVC' } else { 'H.264 / AVC' }
     switch ($Settings.RateMode) {
+        'nvenc' { return "$target · NVENC cq $($Settings.NvencCq) · 显卡编码" }
         'icq' { return "$target · ICQ $($Settings.Icq) · QSV 硬件编码" }
         'cbr' { return "$target · CBR $($Settings.CbrMbps) Mbps · QSV 硬件编码" }
         default { return "$target · CRF $($Settings.Crf) · CPU 软件编码" }
@@ -1919,7 +1987,7 @@ function Get-TranscodeArguments {
     if (-not $encArgs) { return $null }
 
     $argv = @('-hide_banner','-loglevel','error','-stats','-nostdin','-y','-i',$Info.FullPath,
-              '-map','0:v:0','-map','0:a?')
+              '-map','0:v:0','-map','0:a?','-map_metadata','0')
     $argv += $encArgs
     # QSV 原生只吃 nv12，传 yuv420p 会触发「auto-selecting format」告警
     $pixFmt = if (($encArgs -join ' ') -match '_qsv') { 'nv12' } else { 'yuv420p' }
@@ -2399,17 +2467,45 @@ while ($true) {
         Write-Host "  $(col_a_text_muted '   视频合并需要 ffmpeg 与 ffprobe 同时可用。')"
         Write-Host
         Write-Host "  $(col_a_text '获取方式（任选其一）：')"
-        Write-Host "  $(col_a_text_muted '   a）GitHub 构建（国内相对快）：')"
+        Write-Host "  $(col_a_text_muted '   a）直接按 [w] 用 winget 自动安装（推荐，含 ffmpeg + ffprobe）')"
+        Write-Host "  $(col_a_text_muted '   b）GitHub 构建（国内相对快）：')"
         Write-Host "  $(col_a_text_muted '      https://github.com/BtbN/FFmpeg-Builds/releases/latest')"
         Write-Host "  $(col_a_text_muted '      选 Windows x64 的 GPL static 包')"
         Write-Host "  $(col_a_text_muted '      解压后取 bin 下的 ffmpeg.exe / ffprobe.exe')"
-        Write-Host "  $(col_a_text_muted '   b）winget install Gyan.FFmpeg')"
         Write-Host
         Write-Host "  $(col_a_text '放置位置（推荐）：')"
         Write-Host "  $(col_a_text_muted "   把 ffmpeg.exe / ffprobe.exe 放进  $($script:ToolsDir)")"
         Write-Host "  $(col_a_text_muted '   或放入系统 PATH，脚本会自动识别')"
         Write-Host
-        Wait-AnyKey "  按任意键返回..."
+
+        $missOpts = @(
+            @{ Label = '[w]用 winget 自动安装 FFmpeg'; Value = 'winget' }
+            @{ Label = '[q/Esc]返回'; Value = 'exit' }
+        )
+        $missPick = $null
+        try { $missPick = Select-Horizontal -Options $missOpts -Prompt '' -InitialIndex 0 } catch { $missPick = $null }
+
+        if ($missPick -eq 'winget') {
+            Write-Host
+            Write-Host "  $(col_a_text_muted '开始 winget 安装（约 100+ MB，进度见下方 winget 输出）...')"
+            Write-Host
+            $installRes = Install-FfmpegWithWinget
+            Write-Host
+            if ($installRes.Ok) {
+                Write-Host "  $(col_a_success ('✅ ' + $installRes.Message))"
+                Write-Host "  $(col_a_text_muted '   正在重新检测环境...')"
+                # 清掉环境缓存，回到循环开头重新探测
+                $script:Env.Ready   = $false
+                $script:Env.Ffmpeg  = $null
+                $script:Env.Ffprobe = $null
+                $script:Env.Version = ''
+                Wait-AnyKey "  按任意键继续..."
+                continue
+            }
+            Write-Host "  $(col_a_error ('❌ 安装未完成：' + $installRes.Message))"
+            Wait-AnyKey "  按任意键返回..."
+            exit 1
+        }
         exit 1
     }
 
@@ -2417,11 +2513,17 @@ while ($true) {
     $qsvText = if ($script:Env.QsvHevc -and $script:Env.QsvH264) { "$(col_a_success '可用') （hevc_qsv / h264_qsv）" }
                elseif ($script:Env.QsvHevc) { "$(col_a_success '仅 HEVC 可用')" }
                elseif ($script:Env.QsvH264) { "$(col_a_success '仅 H.264 可用')" }
-               else { "$(col_a_text_muted '不可用（只提供 CPU CRF 模式）')" }
+               else { "$(col_a_text_muted '不可用')" }
+
+    $nvencText = if ($script:Env.NvencHevc -and $script:Env.NvencH264) { "$(col_a_success '可用') （hevc_nvenc / h264_nvenc）" }
+                 elseif ($script:Env.NvencHevc) { "$(col_a_success '仅 HEVC 可用')" }
+                 elseif ($script:Env.NvencH264) { "$(col_a_success '仅 H.264 可用')" }
+                 else { "$(col_a_text_muted '不可用')" }
 
     Write-Host "  $(col_a_text_muted 'ffmpeg   ：')$(col_a_success $ffVer)"
     Write-Host "  $(col_a_text_muted 'ffprobe  ：')$(col_a_success '已找到')"
     Write-Host "  $(col_a_text_muted 'QSV 硬件 ：')$qsvText"
+    Write-Host "  $(col_a_text_muted 'NVENC    ：')$nvencText"
     Write-Host
 
     if ($script:ConfigCreated) {
