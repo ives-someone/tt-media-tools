@@ -6,6 +6,57 @@
 
 ---
 
+## v6.8 — 2026-12-08
+
+### 一句话概括
+
+编码方式菜单会说明本机显卡型号、推荐哪条硬件编码路径、哪些方式因硬件不适用被隐藏；三档质量参数统一到同一基点 ICQ 19 ≈ NVENC cq 25 ≈ CRF 19。
+
+---
+
+### 新增
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `video_tool` | **编码方式菜单显示硬件信息** —— 列出本机显卡型号（多卡按 NVIDIA → Intel → AMD 排序，太长显示「主显卡 等 N 块」），并按可用性给出推荐：`[n]NVENC` 或 `[i]ICQ` |
+| 2 | `video_tool` | **被隐藏的选项说明** —— NVENC / QSV 不可用时明确提示原因（如「本机未检测到可用的 QSV（Intel 核显），ICQ / CBR 已隐藏」），不再让用户以为功能缺失 |
+| 3 | `video_tool` | **CPU 编码速度提醒** —— 菜单注明 CRF 画质好但慢（约 0.2~0.5x），无硬件编码时才建议 |
+| 4 | `video_tool` | **显卡型号识别** —— CIM（`Win32_VideoController`）优先，失败时降级读注册表 `DriverDesc`；过滤虚拟显示器 / 远程桌面适配器（MuMu、Microsoft Remote Display 等） |
+| 5 | `video_tool` | **首屏显示本机显卡** —— 主界面与 ffmpeg / ffprobe / QSV / NVENC 并列显示显卡型号，便于对照硬件编码可用性 |
+
+---
+
+### 优化
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `video_tool` | **质量基点统一** —— 三处输入提示（NVENC cq / ICQ / CRF）与编码方式菜单都标注换算关系 `ICQ 19 ≈ NVENC cq 25 ≈ CRF 19` |
+| 2 | `video_tool` | **默认值按基点调整** —— `icq` 21 → 19、`nvencCq` 28 → 25、`crf` 22 → 19；已有配置文件里保存的值不受影响 |
+| 3 | `video_tool` | 主界面说明行「QSV 硬件优先」改为「NVENC / QSV 优先」，文件头注释同步 |
+| 4 | `README` | 功能表与亮点说明补齐 NVENC / QSV 并列描述 |
+
+---
+
+### 模块版本对照表（v6.8）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\ui\ui.ps1` | v7.2 | 787 | ✅ |
+| `modules\common\common.ps1` | v1.2 | 218 | ✅ |
+| `modules\time_add.ps1` | v5.37 | 1602 | ✅ |
+| `modules\time_clear.ps1` | v1.2 | 859 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.0 | 801 | ✅ |
+| `modules\cn_to_arabic.ps1` | v2.1 | 280 | ✅ |
+| `modules\ext_lower.ps1` | v2.1 | 273 | ✅ |
+| `modules\lnk_replace.ps1` | v2.1 | 401 | ✅ |
+| `modules\folder_list.ps1` | v1.2 | 349 | ✅ |
+| `modules\video_tool.ps1` | v1.12 | 2621 | ✅ |
+| `install.ps1` | v2.4 | 486 | ✅ |
+| `tt.ps1` | v4.3 | 268 | ✅ |
+
+---
+---
+
 ## v6.7 — 2026-12-08
 
 ### 一句话概括

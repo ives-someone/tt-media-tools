@@ -24,8 +24,10 @@ v1.11（2026-12-08）：新增 NVENC 显卡编码（GTX 10 系以上）：与 QS
        通过才在编码方式菜单里出现，HEVC / H.264 均支持；参数用
        -rc vbr -cq N -b:v 0 / preset p4 / tune hq / lookahead 20 / spatial-aq 1；
        HEVC 输出统一加 -tag:v hvc1（Apple 兼容），转码路径加 -map_metadata 0。
+v1.12（2026-12-08）：质量参数统一到同一基点 ICQ 19 ≈ NVENC cq 25 ≈ CRF 19，
+       三处输入提示与编码方式菜单都显示该换算，且三者默认值按此设置。
     合并：多段首尾拼接，无损 copy 优先，参数不一致时改有损重编码。
-    转码：逐个文件按预设重编码，与合并共用 QSV / CRF 参数体系。
+    转码：逐个文件按预设重编码，与合并共用 NVENC / QSV / CRF 参数体系。
 
 【为什么是这个脚本名】
     菜单 9 的定位是「视频转码 / 合并工具」，后续会补转码预设，
@@ -134,6 +136,7 @@ $script:Env = @{
 }
 
 $script:EncoderList = $null
+$script:GpuNameCache = $null
 $script:Config = $null
 $script:ConfigCreated = $false
 $script:ConfigWarnings = New-Object System.Collections.Generic.List[string]
@@ -148,10 +151,10 @@ function New-EncodingDefaults {
     return [ordered]@{
         codec            = 'hevc'
         rateMode         = 'icq'
-        icq              = 21
+        icq              = 19
         cbrMbps          = 5
-        crf              = 22
-        nvencCq          = 28
+        crf              = 19
+        nvencCq          = 25
         qsvPreset        = 'medium'
         cpuPreset        = 'medium'
         audioBitrateKbps = 192
@@ -176,7 +179,7 @@ function Get-DefaultConfig {
             nvencH264     = $false
             checkedAt     = ''
         }
-        _help     = 'icq 18-28 | cbrMbps 1-50 | crf 0-51 | nvencCq 19-35 (lower = better) | preset veryfast..veryslow | outputMode subfolder|source'
+        _help     = 'icq 18-28 | cbrMbps 1-50 | crf 0-51 | nvencCq 19-35 (lower = better) | preset veryfast..veryslow | outputMode subfolder|source | quality baseline: icq=19 / nvencCq=25 / crf=19'
     }
 }
 
@@ -308,6 +311,44 @@ function Resolve-Exe {
         if (Test-Path -LiteralPath $p) { return $p }
     }
     return $null
+}
+
+# 本机显示适配器名称，仅用于菜单里的硬件说明；取不到就返回空数组，不影响功能
+# 三级来源：CIM → 注册表 DriverDesc（PS7 无 Get-WmiObject，且受限环境 CIM 可能被拒）
+# 过滤虚拟显示器 / 远程桌面适配器，并按 NVIDIA → Intel → AMD 排序
+function Get-VideoAdapterNames {
+    if ($null -ne $script:GpuNameCache) { return $script:GpuNameCache }
+
+    $names = @()
+
+    try {
+        $names = @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop |
+                   ForEach-Object { [string]$_.Name })
+    } catch { $names = @() }
+
+    if ($names.Count -eq 0) {
+        $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+        try {
+            foreach ($key in @(Get-ChildItem -Path $base -ErrorAction SilentlyContinue)) {
+                $desc = (Get-ItemProperty -Path $key.PSPath -Name DriverDesc -ErrorAction SilentlyContinue).DriverDesc
+                if (-not [string]::IsNullOrWhiteSpace($desc)) { $names += [string]$desc }
+            }
+        } catch { }
+    }
+
+    # 虚拟显示器、远程桌面适配器不是真实显卡，不参与硬件说明
+    $exclude = 'Microsoft|Virtual|Remote|Parsec|Sunlogin|ToDesk|AnyDesk'
+    $names = @($names | Where-Object { $_ -and $_ -notmatch $exclude } | Select-Object -Unique)
+
+    $names = @($names | Sort-Object -Property @{ Expression = {
+        if ($_ -match 'NVIDIA') { 0 }
+        elseif ($_ -match 'Intel') { 1 }
+        elseif ($_ -match 'AMD|Radeon') { 2 }
+        else { 3 }
+    } })
+
+    $script:GpuNameCache = $names
+    return $script:GpuNameCache
 }
 
 # ffmpeg 的 -encoders 列表，用于确认 CPU 编码器是否存在（如 libx265）
@@ -1398,7 +1439,32 @@ function Read-ReencodeSettings {
         $rateMode = 'crf'
     } else {
         Show-MenuTitle '编码方式'
+
+        # 本机硬件说明：显卡型号 + 哪条路适合这台机器 + 被隐藏的原因
+        $gpuNames = Get-VideoAdapterNames
+        if ($gpuNames.Count -gt 0) {
+            $gpuText = ($gpuNames -join ' / ')
+            if ($gpuNames.Count -gt 1 -and (Get-DisplayWidth $gpuText) -gt 68) {
+                $gpuText = "$($gpuNames[0]) 等 $($gpuNames.Count) 块"
+            }
+            Write-Host "  $(col_a_text_muted '本机显卡：')$(col_a_text $gpuText)"
+        } else {
+            Write-Host "  $(col_a_text_muted '本机显卡：')$(col_a_text_gray '未能读取')"
+        }
         Write-Host "  $(col_a_text_muted 'NVENC / ICQ / CBR 走显卡，CRF 走 CPU')"
+        Write-Host "  $(col_a_text_muted '质量基点：ICQ 19 ≈ NVENC cq 25 ≈ CRF 19')"
+
+        if ($nvencForCodec) {
+            Write-Host "  $(col_a_success '✅ 推荐 [n] NVENC：NVIDIA 显卡编码，速度最快（约 3~10x）')"
+        } elseif ($qsvForCodec) {
+            Write-Host "  $(col_a_success '✅ 推荐 [i] ICQ：Intel 核显编码，速度较快（约 2~6x）')"
+        }
+
+        # 被硬件过滤掉的方式明确说明，避免用户以为功能缺失
+        if (-not $nvencForCodec) { Write-Host "  $(col_a_warning '⚠  本机未检测到可用的 NVENC（NVIDIA 显卡），cq 质量已隐藏')" }
+        if (-not $qsvForCodec)   { Write-Host "  $(col_a_warning '⚠  本机未检测到可用的 QSV（Intel 核显），ICQ / CBR 已隐藏')" }
+
+        Write-Host "  $(col_a_text_muted 'CPU 的 CRF 画质好但慢（约 0.2~0.5x），无硬件编码时才建议')"
         Write-Host
 
         # 只列出本机真实可用的硬件编码方式
@@ -1431,16 +1497,16 @@ function Read-ReencodeSettings {
 
     switch ($rateMode) {
         'nvenc' {
-            $nvencCq = Read-NumberInput -Prompt "请输入 NVENC cq 19~35（越小越清晰，28 约等于 x265 CRF 22，回车默认 $nvencCq）" -Min 19 -Max 35 -Default $nvencCq
+            $nvencCq = Read-NumberInput -Prompt "请输入 NVENC cq 19~35（越小越清晰；cq 25 ≈ ICQ 19 ≈ CRF 19，回车默认 $nvencCq）" -Min 19 -Max 35 -Default $nvencCq
         }
         'icq' {
-            $icq = Read-NumberInput -Prompt "请输入 ICQ 质量 18~28（越小越清晰，回车默认 $icq）" -Min 18 -Max 28 -Default $icq
+            $icq = Read-NumberInput -Prompt "请输入 ICQ 质量 18~28（越小越清晰；ICQ 19 ≈ NVENC cq 25 ≈ CRF 19，回车默认 $icq）" -Min 18 -Max 28 -Default $icq
         }
         'cbr' {
             $cbr = Read-NumberInput -Prompt "请输入目标码率 Mbps（仅数字，回车默认 $cbr）" -Min 1 -Max 50 -Default $cbr -AllowDecimal
         }
         'crf' {
-            $crf = Read-NumberInput -Prompt "请输入 CRF 质量 0~51（越小越清晰，回车默认 $crf）" -Min 0 -Max 51 -Default $crf
+            $crf = Read-NumberInput -Prompt "请输入 CRF 质量 0~51（越小越清晰；CRF 19 ≈ ICQ 19 ≈ NVENC cq 25，回车默认 $crf）" -Min 0 -Max 51 -Default $crf
         }
     }
 
@@ -2454,7 +2520,7 @@ while ($true) {
     Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host
     Write-Host "  $(col_a_text_muted '合并：当前文件夹内的视频首尾拼接，默认无损')"
-    Write-Host "  $(col_a_text_muted '转码：逐个文件重新编码，QSV 硬件优先')"
+    Write-Host "  $(col_a_text_muted '转码：逐个文件重新编码，NVENC / QSV 优先')"
     Write-Host "  $(col_a_text_muted '顺序按文件名自然排序：01 → 02 → 10')"
     Write-Host
 
@@ -2522,6 +2588,18 @@ while ($true) {
 
     Write-Host "  $(col_a_text_muted 'ffmpeg   ：')$(col_a_success $ffVer)"
     Write-Host "  $(col_a_text_muted 'ffprobe  ：')$(col_a_success '已找到')"
+
+    # 本机显卡：与下面的 QSV / NVENC 可用性对照着看，硬件编码能不能用一目了然
+    $gpuNames = Get-VideoAdapterNames
+    if ($gpuNames.Count -gt 0) {
+        $gpuText = ($gpuNames -join ' / ')
+        if ($gpuNames.Count -gt 1 -and (Get-DisplayWidth $gpuText) -gt 60) {
+            $gpuText = "$($gpuNames[0]) 等 $($gpuNames.Count) 块"
+        }
+    } else {
+        $gpuText = '未能读取'
+    }
+    Write-Host "  $(col_a_text_muted '本机显卡 ：')$(col_a_text $gpuText)"
     Write-Host "  $(col_a_text_muted 'QSV 硬件 ：')$qsvText"
     Write-Host "  $(col_a_text_muted 'NVENC    ：')$nvencText"
     Write-Host
