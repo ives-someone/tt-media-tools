@@ -4,6 +4,10 @@ v5.0：在 nfo_title v4.0 基础上改为「Emby nfo 同步与孤立文件清理
     1. 主菜单拆成 [1] NFO 同步 / [2] 孤立文件清理；
     2. 孤立清理复用 time_clear 的口径，同时处理孤立 nfo 与孤立图片；
     3. 清理默认跳过，删除前生成 .bak，清理后可撤销。
+v5.1：功能选择新增 [3] 播撒：把当前文件夹的指定文件（默认 .embyignore）复制到所有子文件夹，
+     或生成固定模板 .embyignore（cover/thumb/poster 的 2~5）后播撒；执行前可选跳过文件夹
+     （默认 P / 图片 / 短视频，可自定义多个关键词或不跳过，整棵子树跳过）；
+     遇到已存在的同名文件时本次只询问一次。
 v4.0：全面重写，对齐整套工具的 UI 规范与 nfo 写入安全规范。
 
 【本版保留的原有行为】
@@ -477,6 +481,255 @@ function Show-TableHeader {
 
 # nfo 编码探测已移至 common.ps1（Get-NfoEncoding）
 
+# ========== 播撒文件（Emby 新版：子文件夹自带忽略规则） ==========
+# 把当前文件夹（根）里选定的文件（默认 .embyignore）复制到所有子文件夹；
+# 也可先生成固定模板 .embyignore 再播撒。
+# 名字为 P / 图片 / 短视频 的文件夹整棵子树跳过（不进、不复制）。
+$script:ScatterSkipDirs = @('P', '图片', '短视频')
+$script:ScatterTemplateLines = @(
+    'cover2.*', 'cover3.*', 'cover4.*', 'cover5.*',
+    'thumb2.*', 'thumb3.*', 'thumb4.*', 'thumb5.*',
+    'poster2.*', 'poster3.*', 'poster4.*', 'poster5.*'
+)
+
+# 递归收集需要播撒的子文件夹（广度优先；跳过排除名字与重解析点）
+function Get-ScatterTargetDirs {
+    param([string]$Root, [string[]]$SkipDirs = @())
+
+    $targets = New-Object System.Collections.Generic.List[string]
+    $queue = New-Object System.Collections.Generic.Queue[string]
+    $queue.Enqueue($Root)
+    while ($queue.Count -gt 0) {
+        $cur = $queue.Dequeue()
+        $subDirs = @()
+        try { $subDirs = @(Get-ChildItem -LiteralPath $cur -Directory -ErrorAction Stop) } catch { continue }
+        foreach ($d in $subDirs) {
+            if ($SkipDirs -contains $d.Name) { continue }
+            if ($d.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+            $targets.Add($d.FullName)
+            $queue.Enqueue($d.FullName)
+        }
+    }
+    return $targets
+}
+
+function Invoke-EmbyIgnoreScatter {
+    param([string]$Root)
+
+    $fileName = ''
+    $srcPath  = ''
+
+    Clear-Screen
+    Write-Host ""
+    Write-Host "  $(col_a_title '播撒 — 把文件复制到所有子文件夹')"
+    Write-Host "  $(col_a_line (sep))"
+    Write-Host ""
+    $cwdDisplay = $Root
+    if ($cwdDisplay.Length -gt 78) {
+        $cwdDisplay = $cwdDisplay.Substring(0, 38) + '…' + $cwdDisplay.Substring($cwdDisplay.Length - 38)
+    }
+    Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
+    Write-Host ""
+    Write-Host "  $(col_a_text_muted '把当前文件夹的指定文件复制到所有子文件夹（递归）；已有同名文件时本次只询问一次')"
+    Write-Host "  $(col_a_text_muted '跳过文件夹：默认 P / 图片 / 短视频，可在下一步改为自定义或不跳过')"
+    Write-Host ""
+
+    # ---- 选择方式 ----
+    Show-MenuTitle '选择方式'
+    $modeOpts = @(
+        @{ Label = '[f] 选已有文件（.embyignore 或自定义）'; Value = 'file' }
+        @{ Label = '[g] 生成固定模板 .embyignore 并播撒'; Value = 'template' }
+        @{ Label = '[q/Esc] 返回'; Value = 'exit' }
+    )
+    $modePick = Select-Horizontal -Options $modeOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $modePick -or $modePick -eq 'exit') { return }
+
+    if ($modePick -eq 'template') {
+        Write-Host ""
+        Write-Host "  $(col_a_text '为什么要生成这个：')"
+        Write-Host "  $(col_a_text_muted 'Emby 新版本不再自动隐藏 cover2 / thumb2 / poster2 这类变体图片，')"
+        Write-Host "  $(col_a_text_muted '它们会直接显示在文件夹界面；需要在每个文件夹放 .embyignore 声明这些模式。')"
+        Write-Host "  $(col_a_text_muted '本功能在当前文件夹生成固定模板（cover/thumb/poster 的 2~5），再播撒到所有子文件夹。')"
+        Write-Host ""
+        Write-Host "  $(col_a_text_muted '模板内容（12 行）：')"
+        foreach ($l in $script:ScatterTemplateLines) { Write-Host "    $(col_a_text $l)" }
+        Write-Host ""
+
+        $fileName = '.embyignore'
+        $srcPath = Join-Path $Root $fileName
+
+        if ([System.IO.File]::Exists((ConvertTo-LongPath $srcPath))) {
+            Write-Host "  $(col_a_warning ('⚠  当前文件夹已有 ' + $fileName + '，生成会先备份为 ' + $fileName + '.bak 再覆盖'))"
+            $ovOpts = @(
+                @{ Label = '[y] 覆盖（旧文件备份 .bak）'; Value = 'yes' }
+                @{ Label = '[n] 取消（保持不变）'; Value = 'no' }
+            )
+            $ovPick = Select-Horizontal -Options $ovOpts -Prompt '' -InitialIndex 1
+            if ($null -eq $ovPick -or $ovPick -ne 'yes') {
+                Write-Host "  $(col_a_text_muted '已取消。')"
+                return
+            }
+            try {
+                [System.IO.File]::Copy((ConvertTo-LongPath $srcPath), (ConvertTo-LongPath ($srcPath + '.bak')), $true)
+            } catch {
+                Write-Host "  $(col_a_error ('❌ 备份旧 ' + $fileName + ' 失败：' + $_.Exception.Message))"
+                return
+            }
+        }
+
+        try {
+            $content = (($script:ScatterTemplateLines -join "`r`n") + "`r`n")
+            [System.IO.File]::WriteAllText($srcPath, $content, (New-Object System.Text.UTF8Encoding($false)))
+        } catch {
+            Write-Host "  $(col_a_error ('❌ 写入 ' + $fileName + ' 失败：' + $_.Exception.Message))"
+            return
+        }
+        Write-Host "  $(col_a_success ('✅ 已生成固定模板：' + $fileName))"
+        Write-Host ""
+    } else {
+        $raw = Read-Host "  请输入要播撒的文件名（当前文件夹内，回车默认 .embyignore）"
+        if ([string]::IsNullOrWhiteSpace($raw)) { $raw = '.embyignore' }
+        $fileName = $raw.Trim().Trim('"')
+        $srcPath = Join-Path $Root $fileName
+        if (-not [System.IO.File]::Exists((ConvertTo-LongPath $srcPath))) {
+            Write-Host "  $(col_a_error ('❌ 当前文件夹没有 ' + $fileName))"
+            Write-Host ""
+            Wait-AnyKey "  按任意键返回..."
+            return
+        }
+        try {
+            $lineCount = @(Get-Content -LiteralPath $srcPath -ErrorAction Stop).Count
+            Write-Host "  $(col_a_text_muted '源文件：')$(col_a_success $fileName)$(col_a_text_muted ('（' + $lineCount + ' 行）'))"
+        } catch {
+            Write-Host "  $(col_a_error ('❌ 无法读取 ' + $fileName + '：' + $_.Exception.Message))"
+            Write-Host ""
+            Wait-AnyKey "  按任意键返回..."
+            return
+        }
+        Write-Host ""
+    }
+
+    # ---- 跳过文件夹（可选；默认 P / 图片 / 短视频） ----
+    $defaultSkip = @($script:ScatterSkipDirs)
+    Show-MenuTitle '跳过文件夹'
+    Write-Host "  $(col_a_text_muted ('默认跳过：' + ($defaultSkip -join ' / ') + '（整棵子树不进、不复制）'))"
+    Write-Host "  $(col_a_text_muted '可改为自定义多个关键词，或不跳过任何文件夹')"
+    Write-Host ""
+    $skipOpts = @(
+        @{ Label = ('[d] 默认（' + ($defaultSkip -join '/') + '）'); Value = 'default' }
+        @{ Label = '[c] 自定义关键词'; Value = 'custom' }
+        @{ Label = '[n] 不跳过'; Value = 'none' }
+        @{ Label = '[q/Esc] 返回'; Value = 'exit' }
+    )
+    $skipPick = Select-Horizontal -Options $skipOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $skipPick -or $skipPick -eq 'exit') { return }
+
+    if ($skipPick -eq 'default') {
+        $skipDirs = $defaultSkip
+    } elseif ($skipPick -eq 'none') {
+        $skipDirs = @()
+    } else {
+        $rawSkip = Read-Host ('  请输入要跳过的文件夹名（多个用逗号或空格分隔，回车默认：' + ($defaultSkip -join ',') + '）')
+        if ([string]::IsNullOrWhiteSpace($rawSkip)) {
+            $skipDirs = $defaultSkip
+        } else {
+            $skipDirs = @($rawSkip -split '[,\s，、;；]+' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() } | Select-Object -Unique)
+        }
+    }
+    $skipText = if ($skipDirs.Count -gt 0) { $skipDirs -join ' / ' } else { '（不跳过）' }
+    Write-Host "  $(col_a_text_muted '跳过文件夹：')$(col_a_text $skipText)"
+    Write-Host ""
+
+    # ---- 扫描子文件夹 ----
+    Write-Host "  $(col_a_text_muted '正在扫描子文件夹...')"
+    $targets = @(Get-ScatterTargetDirs -Root $Root -SkipDirs $skipDirs)
+    if ($targets.Count -eq 0) {
+        Write-Host "  $(col_a_warning '⚠  当前文件夹下没有需要处理的子文件夹。')"
+        Write-Host ""
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    $existing = @()
+    $newOnes = @()
+    foreach ($dir in $targets) {
+        $dst = Join-Path $dir $fileName
+        if ([System.IO.File]::Exists((ConvertTo-LongPath $dst))) { $existing += $dir } else { $newOnes += $dir }
+    }
+
+    Write-Host "  $(col_a_text_muted ('子文件夹共 ' + $targets.Count + ' 个：缺 ' + $fileName + ' ' + $newOnes.Count + ' 个，已有 ' + $existing.Count + ' 个'))"
+    Write-Host ""
+
+    # 已有文件：本次操作只问一次，后续统一按该决定处理（直到下次运行本功能）
+    $overwrite = $false
+    if ($existing.Count -gt 0) {
+        Show-MenuTitle ('已有 ' + $fileName)
+        Write-Host "  $(col_a_text_muted ('有 ' + $existing.Count + ' 个子文件夹已存在 ' + $fileName + '，本次操作只询问一次：'))"
+        Write-Host ""
+        $ovOpts = @(
+            @{ Label = ('[y]全部覆盖（' + $existing.Count + ' 个）'); Value = 'overwrite' }
+            @{ Label = '[n]全部跳过'; Value = 'skip' }
+        )
+        $ovPick = Select-Horizontal -Options $ovOpts -Prompt '' -InitialIndex 1
+        if ($null -eq $ovPick) { return }
+        $overwrite = ($ovPick -eq 'overwrite')
+    }
+
+    $toCopy = @($newOnes)
+    if ($overwrite) { $toCopy += $existing }
+    $skipCount = if ($overwrite) { 0 } else { $existing.Count }
+
+    Write-Host ""
+    Write-Host "  $(col_a_title '播撒计划')"
+    Write-Host "  $(col_a_line (sep))"
+    Write-Host "  $(col_a_text_muted '播撒文件：')$(col_a_text $fileName)"
+    Write-Host "  $(col_a_text_muted '跳过文件夹：')$(col_a_text $skipText)"
+    Write-Host "  $(col_a_text_muted '新复制：')$(col_a_text $newOnes.Count)$(col_a_text_muted ' 个 ｜ 覆盖：')$(col_a_text $(if ($overwrite) { $existing.Count } else { 0 }))$(col_a_text_muted ' 个 ｜ 跳过：')$(col_a_text $skipCount)$(col_a_text_muted ' 个')"
+    Write-Host ""
+
+    if ($toCopy.Count -eq 0) {
+        Write-Host "  $(col_a_text_muted '没有需要复制的子文件夹。')"
+        Write-Host ""
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    Show-MenuTitle '确认执行'
+    $confirmOpts = @(
+        @{ Label = '[y]开始播撒'; Value = 'yes' }
+        @{ Label = '[n]取消'; Value = 'no' }
+    )
+    $confirm = Select-Horizontal -Options $confirmOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $confirm -or $confirm -ne 'yes') {
+        Write-Host "  $(col_a_text_muted '已取消。')"
+        return
+    }
+
+    Write-Host ""
+    Write-Host "  $(col_a_title '开始播撒')"
+    Write-Host ""
+    $srcLong = ConvertTo-LongPath $srcPath
+    $ok = 0; $fail = 0
+    foreach ($dir in $toCopy) {
+        $dst = Join-Path $dir $fileName
+        try {
+            [System.IO.File]::Copy($srcLong, (ConvertTo-LongPath $dst), $true)
+            $ok++
+        } catch {
+            Write-Host "  $(col_a_error ('❌ ' + $dst + ' 失败：' + $_.Exception.Message))"
+            $fail++
+        }
+    }
+
+    Write-Host ""
+    Write-Host "  $(col_a_line (sep))"
+    $summary = '完成：成功 ' + $ok + ' 个'
+    if ($skipCount -gt 0) { $summary += ' ｜ 跳过 ' + $skipCount + ' 个' }
+    if ($fail -gt 0) { $summary += ' ｜ 失败 ' + $fail + ' 个' }
+    Write-Host "  $(col_a_success $summary)"
+    Write-Host ""
+    Wait-AnyKey "  按任意键返回..."
+}
 # ========== 主循环 ==========
 while ($true) {
 
@@ -488,19 +741,21 @@ while ($true) {
         $cwdDisplay = $cwdDisplay.Substring(0, 38) + '…' + $cwdDisplay.Substring($cwdDisplay.Length - 38)
     }
 
-    Write-Host "  $(col_a_title ('nfo_sync_clean.ps1 — Emby nfo 同步与孤立文件清理'))"
+    Write-Host "  $(col_a_title ('nfo_sync_clean.ps1 — Emby nfo 同步 / 孤立清理 / 播撒'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
     Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
     Write-Host "  $(col_a_text_muted '把与视频同名的 nfo 内部 <title>/<sorttitle> 刷新为视频文件名（不含扩展名）')"
     Write-Host "  $(col_a_text_muted '孤立清理：删除无同名视频的 nfo / 图片，默认跳过，删除前生成 .bak')"
+    Write-Host "  $(col_a_text_muted '播撒：把指定文件复制到所有子文件夹（跳过文件夹可选）')"
     Write-Host ""
 
     Show-MenuTitle '功能选择'
     $funcOpts = @(
-        @{ Label = '[1] NFO 同步（刷新同名 nfo 的 title / sorttitle）'; Value = 'sync' }
-        @{ Label = '[2] 孤立文件清理（仅当前文件夹）'; Value = 'orphan' }
+        @{ Label = '[1] NFO 同步'; Value = 'sync' }
+        @{ Label = '[2] 孤立清理'; Value = 'orphan' }
+        @{ Label = '[3] 播撒文件'; Value = 'scatter' }
         @{ Label = '[q] 返回主菜单'; Value = 'exit' }
     )
     $func = Select-Horizontal -Options $funcOpts -Prompt '' -InitialIndex 0
@@ -510,6 +765,11 @@ while ($true) {
         # 孤立清理只在当前文件夹进行：子文件夹里可能有与视频无关的图片/素材文件夹，递归极易误删
         Invoke-OrphanCleanup -Groups (Get-FilesByDirectory -Files @(Get-ScopeFiles -Recurse $false)) -ShowListTxt:$false
         Wait-AnyKey "  按任意键返回..."
+        continue
+    }
+
+    if ($func -eq 'scatter') {
+        Invoke-EmbyIgnoreScatter -Root $PWD.ProviderPath
         continue
     }
 
