@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 cn_to_arabic.ps1
 v2.0：文件名/文件夹名汉字数字批量转阿拉伯数字，对齐整套工具的 UI 与撤销规范。
 

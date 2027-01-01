@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 ============================================================
 tt.ps1 — TT_Media_Tools 视频重命名工具集 主菜单
 ============================================================
@@ -226,7 +229,7 @@ while ($true) {
         "[4]递归扫描NFO，提取信息导出CSV，便于筛查排序",
         "[5]TOP XX 的视频/文件查找和输出_新版双模式",
         "[6]视频工具 转码/合并/改封面 （支持无损快速合并）",
-        "[7]清理工具 TT临时文件/.bak/CSV/TXT",
+        "[7]清理工具 TT生成文件",
         "[0]其他小工具集合"
     )
     # 约定：[7] 清理工具 固定在 [0] 之前；以后新增主菜单项时给它重新编号，保持它在 [0] 前最后一位
@@ -262,7 +265,7 @@ while ($true) {
         3 { Invoke-Module "nfo_export.ps1" }    # 选项4：NFO 导出 CSV
         4 { Invoke-Module "top_finder.ps1" }    # 选项5：TOP XX 查找
         5 { Invoke-Module "video_tool.ps1" }    # 选项6：视频转码 / 合并 / 改封面
-        6 { Invoke-Module "clean_temp.ps1" }    # 选项7：清理 TT 临时文件
+        6 { Invoke-Module "clean_temp.ps1" }    # 选项7：清理 TT 生成文件
         7 { Invoke-ToolSubmenu }                # 选项0：其他小工具集合
         default {  # 兜底（理论上 Arrow-Menu 不会返回越界值）
             Write-Host ""

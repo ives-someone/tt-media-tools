@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 time_clear.ps1
 v1.0：合并 time_clr_begin / time_clr_end / time_clr_auto / time_clr_remove 四个脚本为统一入口。
     【合并背景】

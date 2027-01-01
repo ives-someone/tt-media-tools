@@ -1,5 +1,7 @@
 @echo off
 chcp 65001 >nul
+REM Copyright (c) 2026 IVES
+REM 本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
 REM ============================================================
 REM TT_Media_Tools - environment manager launcher
 REM Real logic lives in install.ps1 (easier to maintain).

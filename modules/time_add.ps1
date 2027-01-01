@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 time_add.ps1
 v1.0：合并 time_add_begin/end/only 三脚本为统一入口。
     主菜单 1/2/3 选择时间前置/后置/仅时长，q 退出。

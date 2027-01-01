@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 ext_lower.ps1
 v2.0：扩展名大写转小写，对齐整套工具的 UI 规范，并加入递归开关。
 

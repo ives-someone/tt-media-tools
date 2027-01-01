@@ -1,9 +1,15 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 ============================================================
-clean_temp.ps1 — 清理 TT 临时文件
+clean_temp.ps1 — 清理 TT 生成文件
 ============================================================
 v1.0：清理本工具集生成的临时文件（当前文件夹，可选递归）：
       .embyignore、*.bak、TT 命名的 CSV / TXT。
+v1.1：改为先选类型（.embyignore / *.bak / CSV / TXT 二级菜单）再扫描，
+      一次只清理所选类型；不再把所有候选混在一起。
+v1.2：名称由「临时文件」改为「生成文件」（.embyignore 不算临时文件）。
 
 【清理范围】
     1、.embyignore（精确文件名）
@@ -90,7 +96,7 @@ function Get-CleanKindLabel {
 
 # 扫描候选文件：按类型排序（.embyignore → *.bak → CSV → TXT），组内按完整路径
 function Get-CleanCandidates {
-    param([string]$Root, [bool]$Recurse)
+    param([string]$Root, [bool]$Recurse, [string]$KindFilter = '')
 
     $files = @()
     try {
@@ -107,6 +113,7 @@ function Get-CleanCandidates {
     foreach ($f in $files) {
         $kind = Get-CleanMatchKind -Name $f.Name
         if (-not $kind) { continue }
+        if ($KindFilter -and $kind -ne $KindFilter) { continue }
         $out.Add([PSCustomObject]@{
             FullPath  = $f.FullName
             Name      = $f.Name
@@ -172,13 +179,14 @@ while ($true) {
 
     $useRecycle = ((Test-RecycleAvailable -Root $root) -and $script:RecycleApiReady)
 
-    Write-Host "  $(col_a_title 'clean_temp.ps1 — 清理 TT 临时文件')"
+    Write-Host "  $(col_a_title 'clean_temp.ps1 — 清理 TT 生成文件')"
     Write-Host "  $(col_a_line (sep))"
     Write-Host ""
     Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '清理本工具集生成的临时文件：.embyignore、*.bak、TT 命名的 CSV / TXT')"
+    Write-Host "  $(col_a_text_muted '清理本工具集生成的文件：.embyignore、*.bak、TT 命名的 CSV / TXT')"
     Write-Host "  $(col_a_text_muted 'CSV/TXT 只匹配 TT 文件名前缀（如 nfo_export_、nfo_map_、list_时间），不碰其他文件')"
+    Write-Host "  $(col_a_text_muted '一次只清理一种类型：先选类型再扫描；要多清几类重复运行即可')"
     if ($useRecycle) {
         Write-Host "  $(col_a_text_muted '删除方式：本地路径移入回收站，可从回收站恢复')"
     } else {
@@ -198,28 +206,40 @@ while ($true) {
     if ($null -eq $scopePick -or $scopePick -eq 'exit') { exit 0 }
     $doRecurse = ($scopePick -eq 'recurse')
 
+    # ---- 清理类型（二级菜单）----
+    Show-MenuTitle '清理类型'
+    Write-Host "  $(col_a_text_muted '.embyignore：忽略文件 ｜ *.bak：备份文件')"
+    Write-Host "  $(col_a_text_muted 'CSV：nfo_export_* / top_finder_全量数据集_*')"
+    Write-Host "  $(col_a_text_muted 'TXT：nfo_pending_* / nfo_map_* / rename_map_* / list_时间 等')"
     Write-Host ""
-    Write-Host "  $(col_a_text_muted '正在扫描临时文件...')"
-    $candidates = @(Get-CleanCandidates -Root $root -Recurse $doRecurse)
+    $typeOpts = @(
+        @{ Label = '[1] .embyignore'; Value = 'embyignore' }
+        @{ Label = '[2] *.bak'; Value = 'bak' }
+        @{ Label = '[3] CSV'; Value = 'csv' }
+        @{ Label = '[4] TXT'; Value = 'txt' }
+        @{ Label = '[q/Esc] 返回'; Value = 'back' }
+    )
+    $typePick = Select-Horizontal -Options $typeOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $typePick -or $typePick -eq 'back' -or $typePick -eq 'exit') { continue }
+    $kindLabel = Get-CleanKindLabel -Kind $typePick
+
+    Write-Host ""
+    Write-Host "  $(col_a_text_muted ('正在扫描 ' + $kindLabel + ' ...'))"
+    $candidates = @(Get-CleanCandidates -Root $root -Recurse $doRecurse -KindFilter $typePick)
 
     if ($candidates.Count -eq 0) {
-        Write-Host "  $(col_a_success '✅  没有发现 TT 生成的临时文件。')"
+        Write-Host "  $(col_a_success ('✅  没有发现 ' + $kindLabel + ' 候选文件。'))"
         Write-Host ""
         Wait-AnyKey "  $(col_a_text_muted '按任意键返回开头...')"
         continue
     }
 
-    # 分类统计
-    $cntEmer = @($candidates | Where-Object { $_.Kind -eq 'embyignore' }).Count
-    $cntBak  = @($candidates | Where-Object { $_.Kind -eq 'bak' }).Count
-    $cntCsv  = @($candidates | Where-Object { $_.Kind -eq 'csv' }).Count
-    $cntTxt  = @($candidates | Where-Object { $_.Kind -eq 'txt' }).Count
     $totalBytes = ($candidates | Measure-Object -Property Length -Sum).Sum
 
     Write-Host ""
-    Write-Host "  $(col_a_title ('清理候选（共 ' + $candidates.Count + ' 个）'))"
+    Write-Host "  $(col_a_title ('清理候选：' + $kindLabel + '（共 ' + $candidates.Count + ' 个）'))"
     Write-Host "  $(col_a_line (sep))"
-    Write-Host "  $(col_a_text_muted ('分类：.embyignore ' + $cntEmer + ' ｜ *.bak ' + $cntBak + ' ｜ CSV ' + $cntCsv + ' ｜ TXT ' + $cntTxt + ' ｜ 合计 ' + [math]::Round($totalBytes / 1KB, 1) + ' KB'))"
+    Write-Host "  $(col_a_text_muted ('合计 ' + [math]::Round($totalBytes / 1KB, 1) + ' KB'))"
     Write-Host ""
 
     $maxShow = 60

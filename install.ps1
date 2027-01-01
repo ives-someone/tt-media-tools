@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 ============================================================
 install.ps1
 TT_Media_Tools 环境管理（由 install.bat 调用，也可直接运行）

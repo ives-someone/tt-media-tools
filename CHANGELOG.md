@@ -6,6 +6,56 @@
 
 ---
 
+## v6.13 — 2027-01-01
+
+### 一句话概括
+
+清理工具改为「先选类型再扫描」的四类二级菜单，并更名为「清理 TT 生成文件」；协议由 MIT 切换为 GPL-3.0，全部脚本与 README 补齐版权头；新增清理对象说明文档。
+
+---
+
+### 新增
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `clean_temp` | **清理类型二级菜单** —— `.embyignore` / `*.bak` / CSV / TXT 四选一；只扫描并清理所选类型（要清多类就重复运行），不再把所有候选混在一起（`Get-CleanCandidates` 增加 `-KindFilter` 过滤） |
+| 2 | `docs` | 新增 `docs\TT生成文件与清理说明.md` —— 记录四类清理对象（怎么生成、文件名示例、匹配前缀）、不清理的产物、清理行为与匹配规则位置 |
+| 3 | 版权 | 全部 17 个 `.ps1` 与 2 个 `.bat` 顶部加版权头（`Copyright (c) 2026 IVES` / GPL-3.0 声明）；`nfo_export.ps1` 因顶部注释块是 PowerShell 注释帮助，版权行放在该注释块末尾以保留 `Get-Help` |
+| 4 | README | 「关于本项目」补 `Copyright © 2026 IVES`、项目地址、GPL-3.0 说明；文件清单新增清理说明文档 |
+
+---
+
+### 变更
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | 协议 | `LICENSE` 由 MIT 改为 GPL-3.0 官方全文（35,149 字节）；**自 v6.13 起按 GPL-3.0 分发，v6.12 及更早版本仍为 MIT** |
+| 2 | `clean_temp` | 名称由「清理 TT 临时文件」改为「清理 TT 生成文件」（`.embyignore` 不算临时文件）；主菜单 `[7]清理工具 TT生成文件`、模块标题与说明同步 |
+| 3 | README | 功能模块表行 7 更新为类型二级菜单描述 |
+
+---
+
+### 模块版本对照表（v6.13）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\ui\ui.ps1` | v7.2 | 790 | ✅ |
+| `modules\common\common.ps1` | v1.2 | 221 | ✅ |
+| `modules\time_add.ps1` | v5.37 | 1605 | ✅ |
+| `modules\time_clear.ps1` | v1.2 | 862 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.1 | 1064 | ✅ |
+| `modules\cn_to_arabic.ps1` | v2.1 | 283 | ✅ |
+| `modules\ext_lower.ps1` | v2.1 | 276 | ✅ |
+| `modules\lnk_replace.ps1` | v2.1 | 404 | ✅ |
+| `modules\folder_list.ps1` | v1.2 | 352 | ✅ |
+| `modules\video_tool.ps1` | v1.14 | 3086 | ✅ |
+| `modules\clean_temp.ps1` | v1.2 | 336 | ✅ |
+| `install.ps1` | v2.4 | 489 | ✅ |
+| `tt.ps1` | v4.4 | 276 | ✅ |
+
+---
+---
+
 ## v6.12 — 2027-01-01
 
 ### 一句话概括

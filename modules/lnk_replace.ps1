@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 lnk_replace.ps1
 快捷方式（.lnk）目标路径批量替换，适配 NAS 迁移、盘符变更场景。
 

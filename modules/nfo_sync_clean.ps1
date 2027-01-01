@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 nfo_sync_clean.ps1
 v5.0：在 nfo_title v4.0 基础上改为「Emby nfo 同步与孤立文件清理」：
     1. 主菜单拆成 [1] NFO 同步 / [2] 孤立文件清理；

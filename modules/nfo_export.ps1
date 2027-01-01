@@ -28,6 +28,9 @@
     6、进度行：铺空格擦除 → ANSI 清行（ESC[K），长目录名不再因宽度估算误差残留。
     保留：进度条、P 暂停 / S 存半成品 / C 继续 / Q 存并退出、耗时统计、CSV 列结构。
     兼容：PowerShell 5.1 / 7.x。
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 #>
 
 param(

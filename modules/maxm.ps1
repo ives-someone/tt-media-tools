@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 maxm.ps1 — top_finder.ps1 的兼容入口
 
 保留原短名的原因：

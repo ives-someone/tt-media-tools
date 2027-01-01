@@ -1,4 +1,7 @@
 ﻿<#
+Copyright (c) 2026 IVES
+本项目采用 GPL-3.0 开源协议，详见仓库根目录 LICENSE
+
 ============================================================
 modules/ui_colors.ps1
 TT_Media_Tools UI 配色预览工具（调试界面用）
