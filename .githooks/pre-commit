@@ -1,0 +1,24 @@
+#!/bin/sh
+# pre-commit：阻止测试素材 / 临时测试文件进入提交（.gitignore 之外的硬保护）
+# 启用方式（每个 clone 做一次）：git config core.hooksPath .githooks
+# 确需跳过时用：git commit --no-verify
+
+bad=""
+while IFS= read -r f; do
+  case "$f" in
+    _tt_test/*|_test/*|test/*|tests/*|test_data/*|*/_tt_test/*|*/_test/*|*/test/*|*/tests/*|*/test_data/*|*.test.*)
+      bad="$bad$f
+"
+      ;;
+  esac
+done <<EOT
+$(git diff --cached --name-only --diff-filter=ACMR)
+EOT
+
+if [ -n "$bad" ]; then
+  echo "提交被阻止：暂存区包含测试素材 / 临时测试文件：" >&2
+  printf '%s' "$bad" | sed 's/^/  /' >&2
+  echo "如确需提交，请用 git commit --no-verify 跳过检查。" >&2
+  exit 1
+fi
+exit 0
