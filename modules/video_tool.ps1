@@ -29,6 +29,9 @@ v1.12（2026-12-08）：质量参数统一到同一基点 ICQ 19 ≈ NVENC cq 25
 v1.13（2027-01-01）：功能模式新增 [3] 视频封面：把同文件夹同名图片（或按编号选的图片）
        嵌入视频作为封面，兼容 jpg/jpeg/png/gif/bmp/webp；原视频改名备份为
        「原名-原封面视频.ext」，已有旧封面流会被替换；不提供撤销。
+v1.14（2027-01-01）：功能模式新增 [4] 提取封面：有内嵌封面流（attached_pic）直接无损提取，
+       没有则按时间截帧（默认第 5 秒，可逐个输入）；输出按 Emby 规则命名
+       「原名-poster.jpg」（内嵌封面为 png 时 -poster.png）。
     合并：多段首尾拼接，无损 copy 优先，参数不一致时改有损重编码。
     转码：逐个文件按预设重编码，与合并共用 NVENC / QSV / CRF 参数体系。
 
@@ -2738,8 +2741,199 @@ function Invoke-CoverWorkflow {
 }
 
 # ============================================================
-# 区块十二：主循环
-# ============================================================# ============================================================
+# 区块十四：从视频提取封面
+# 有内嵌封面流（attached_pic）则无损提取，没有则按输入的时间截取一帧。
+# 输出按 Emby 规则命名：原名-poster.jpg（内嵌封面为 png 时 -poster.png）。
+# 只新增图片、不改原视频，因此不做撤销。
+# ============================================================
+
+# 返回视频内嵌的封面流（attached_pic=1），没有则返回空数组
+function Get-CoverStreams {
+    param([string]$VideoPath)
+
+    $found = @()
+    try {
+        $probe = @(& $script:Env.Ffprobe -v error -show_entries 'stream=index,codec_name,codec_type:stream_disposition=attached_pic' -of csv=p=0 $VideoPath 2>$null)
+    } catch {
+        $probe = @()
+    }
+    foreach ($line in $probe) {
+        $parts = [string]$line -split ','
+        if ($parts.Count -ge 4 -and $parts[3] -eq '1') {
+            $found += [PSCustomObject]@{ Index = [int]$parts[0]; Codec = [string]$parts[1]; Type = [string]$parts[2] }
+        }
+    }
+    return @($found)
+}
+
+function Invoke-ExtractCoverWorkflow {
+    param([string]$Root)
+
+    Write-Host "  $(col_a_text_muted '功能：从视频提取封面（有内嵌封面直接提取，没有则按时间截取一帧）')"
+    Write-Host "  $(col_a_text_muted '输出按 Emby 规则命名：<视频名>-poster.jpg（内嵌封面为 png 时 -poster.png），不改原视频')"
+    Write-Host
+
+    $scan = Get-FolderVideos -Root $Root
+    if ($null -eq $scan) {
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    $infos = $scan.Infos
+    if ($infos.Count -eq 0) {
+        if ($scan.Failed.Count -gt 0) {
+            Write-Host "  $(col_a_error '❌ 没有可处理的视频（全部读取失败）。')"
+            Show-ProbeFailures -Items $scan.Failed
+            Show-UncHint -Root $Root
+        } else {
+            Write-Host "  $(col_a_warning '⚠  当前文件夹没有找到视频文件。')"
+        }
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    Show-VideoTable -Infos $infos -Failed $scan.Failed -Root $Root -Title '视频清单（序号用于选择范围）'
+
+    $selected = Select-ProcessingScope -Infos $infos -SelectedTitle '待提取封面的视频（按执行顺序）'
+    if ($null -eq $selected) { return }
+    $infos = @($selected)
+
+    # ---- 逐个视频确认方式 / 时间 ----
+    $plan = New-Object System.Collections.Generic.List[object]
+
+    for ($i = 0; $i -lt $infos.Count; $i++) {
+        $v = $infos[$i]
+        $base = [System.IO.Path]::GetFileNameWithoutExtension($v.Name)
+        $covers = @(Get-CoverStreams -VideoPath $v.FullPath)
+
+        Write-Host
+        Show-MenuTitle ("提取封面（{0} / {1}）" -f ($i + 1), $infos.Count)
+        Write-Host "  $(col_a_text_muted '视频：')$(col_a_text $v.Name)"
+
+        $mode = 'frame'
+        $streamIndex = -1
+        $imgExt = 'jpg'
+        $sec = 0.0
+
+        if ($covers.Count -gt 0) {
+            $cs = $covers[0]
+            $mode = 'embedded'
+            $streamIndex = $cs.Index
+            $imgExt = switch ($cs.Codec) { 'png' { 'png' } 'webp' { 'webp' } default { 'jpg' } }
+            Write-Host "  $(col_a_text_muted '内嵌封面：')$(col_a_success ($cs.Codec + ' → 将无损提取'))"
+        } else {
+            Write-Host "  $(col_a_text_muted '内嵌封面：')$(col_a_text_muted '无 → 按时间截取一帧')"
+            $defaultSec = 5
+            if ($v.Duration -le $defaultSec) { $defaultSec = [Math]::Round($v.Duration / 2, 1) }
+            if ($defaultSec -lt 0) { $defaultSec = 0 }
+            while ($true) {
+                $raw = Read-Host "  截帧时间（秒，0-$([Math]::Round($v.Duration, 1))，回车默认 $defaultSec）"
+                if ([string]::IsNullOrWhiteSpace($raw)) { $sec = [double]$defaultSec; break }
+                $val = 0.0
+                $ok = [double]::TryParse($raw.Trim(), [System.Globalization.NumberStyles]::Float,
+                    [System.Globalization.CultureInfo]::InvariantCulture, [ref]$val)
+                if ($ok -and $val -ge 0 -and $val -lt $v.Duration) { $sec = $val; break }
+                Write-Host "  $(col_a_error '❌ 请输入 0 到视频时长之间的秒数（可带小数）')"
+            }
+        }
+
+        $outName = "$base-poster.$imgExt"
+        $outPath = Join-Path $Root $outName
+
+        if (Test-Path -LiteralPath $outPath) {
+            Write-Host "  $(col_a_warning ('⚠  目标已存在：' + $outName))"
+            $ovOpts = @(
+                @{ Label = "[y]覆盖 $outName"; Value = 'overwrite' }
+                @{ Label = '[n]跳过'; Value = 'skip' }
+            )
+            $ov = Select-Horizontal -Options $ovOpts -Prompt '' -InitialIndex 1
+            if ($null -eq $ov -or $ov -eq 'skip') { continue }
+        }
+
+        $plan.Add([PSCustomObject]@{
+            Info        = $v
+            Mode        = $mode
+            StreamIndex = $streamIndex
+            Seconds     = $sec
+            ImageExt    = $imgExt
+            OutName     = $outName
+            OutPath     = $outPath
+        })
+    }
+
+    if ($plan.Count -eq 0) {
+        Write-Host
+        Write-Host "  $(col_a_text_muted '没有需要提取的视频，已返回。')"
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    # ---- 计划表 + 确认 ----
+    Write-Host
+    Write-Host "  $(col_a_title '提取计划')"
+    Write-Host "  $(col_a_line (sep))"
+    for ($i = 0; $i -lt $plan.Count; $i++) {
+        $p = $plan[$i]
+        $how = if ($p.Mode -eq 'embedded') { '内嵌封面' } else { "截帧 $($p.Seconds)s" }
+        Write-Host ("  " + (PadTo ("{0,-3}" -f ($i + 1)) 5) + (Format-Cell $p.Info.Name 36) + (PadTo $how 16) + ' → ' + $p.OutName)
+    }
+    Write-Host "  $(col_a_line (sep))"
+    Write-Host "  $(col_a_text_muted '只新增/更新图片文件，不修改原视频。')"
+    Write-Host
+
+    Show-MenuTitle '确认执行'
+    $confirmOpts = @(
+        @{ Label = '[y]开始提取封面'; Value = 'yes' }
+        @{ Label = '[n]取消'; Value = 'no' }
+    )
+    $confirm = Select-Horizontal -Options $confirmOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $confirm -or $confirm -ne 'yes') { return }
+
+    # ---- 执行 ----
+    Write-Host
+    Write-Host "  $(col_a_title '开始提取封面')"
+    Write-Host
+    $okCount = 0; $failCount = 0
+
+    foreach ($p in $plan) {
+        if ($p.Mode -eq 'embedded') {
+            $argv = @('-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+                      '-i', $p.Info.FullPath,
+                      '-map', ("0:" + $p.StreamIndex), '-c', 'copy',
+                      $p.OutPath)
+        } else {
+            $secText = $p.Seconds.ToString([System.Globalization.CultureInfo]::InvariantCulture)
+            $argv = @('-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+                      '-ss', $secText,
+                      '-i', $p.Info.FullPath,
+                      '-frames:v', '1', '-q:v', '2',
+                      $p.OutPath)
+        }
+        $errText = @(& $script:Env.Ffmpeg @argv 2>&1)
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $p.OutPath)) {
+            $detail = ($errText | Select-Object -First 2) -join ' ; '
+            $msg = '❌ ' + $p.Info.Name + ' 提取失败'
+            if ($detail) { $msg += '：' + $detail }
+            Write-Host "  $(col_a_error $msg)"
+            $failCount++
+            continue
+        }
+        $how = if ($p.Mode -eq 'embedded') { '内嵌封面' } else { "截帧 $($p.Seconds)s" }
+        Write-Host "  $(col_a_success ('✅ ' + $p.Info.Name + ' → ' + $p.OutName + '（' + $how + '）'))"
+        $okCount++
+    }
+
+    Write-Host
+    Write-Host "  $(col_a_line (sep))"
+    Write-Host "  $(col_a_text '完成：成功 ')$(col_a_success $okCount)$(col_a_text ' 个 ｜ 失败 ')$(col_a_error $failCount)$(col_a_text ' 个')"
+    Write-Host
+    Wait-AnyKey "  按任意键返回..."
+}
+
+# ============================================================
 # 区块十二：主循环
 # ============================================================
 
@@ -2766,6 +2960,7 @@ while ($true) {
     Write-Host "  $(col_a_text_muted '转码：逐个文件重新编码，NVENC / QSV 优先')"
     Write-Host "  $(col_a_text_muted '合并：当前文件夹内的视频首尾拼接，默认无损')"
     Write-Host "  $(col_a_text_muted '封面：把同文件夹同名图片嵌入视频作为封面')"
+    Write-Host "  $(col_a_text_muted '提取：从视频提取封面，有内嵌封面优先，否则按时间截帧')"
     Write-Host "  $(col_a_text_muted '顺序按文件名自然排序：01 → 02 → 10')"
     Write-Host
 
@@ -2865,6 +3060,7 @@ while ($true) {
         @{ Label = '[1]转码工具'; Value = 'transcode' }
         @{ Label = '[2]合并工具'; Value = 'merge' }
         @{ Label = '[3]修改封面'; Value = 'cover' }
+        @{ Label = '[4]提取封面'; Value = 'extract' }
         @{ Label = '[q/Esc]退出'; Value = 'exit' }
     )
     $modePick = Select-Horizontal -Options $modeOpts -Prompt '' -InitialIndex 0
@@ -2876,6 +3072,10 @@ while ($true) {
     }
     if ($modePick -eq 'cover') {
         Invoke-CoverWorkflow -Root $PWD.ProviderPath
+        continue
+    }
+    if ($modePick -eq 'extract') {
+        Invoke-ExtractCoverWorkflow -Root $PWD.ProviderPath
         continue
     }
 
