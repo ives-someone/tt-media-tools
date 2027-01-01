@@ -26,6 +26,9 @@ v1.11（2026-12-08）：新增 NVENC 显卡编码（GTX 10 系以上）：与 QS
        HEVC 输出统一加 -tag:v hvc1（Apple 兼容），转码路径加 -map_metadata 0。
 v1.12（2026-12-08）：质量参数统一到同一基点 ICQ 19 ≈ NVENC cq 25 ≈ CRF 19，
        三处输入提示与编码方式菜单都显示该换算，且三者默认值按此设置。
+v1.13（2027-01-01）：功能模式新增 [3] 视频封面：把同文件夹同名图片（或按编号选的图片）
+       嵌入视频作为封面，兼容 jpg/jpeg/png/gif/bmp/webp；原视频改名备份为
+       「原名-原封面视频.ext」，已有旧封面流会被替换；不提供撤销。
     合并：多段首尾拼接，无损 copy 优先，参数不一致时改有损重编码。
     转码：逐个文件按预设重编码，与合并共用 NVENC / QSV / CRF 参数体系。
 
@@ -118,7 +121,7 @@ $script:VideoExts = @('mp4','mov','mkv','avi','flv','wmv','m4v','ts','mpg','mpeg
 $script:ToolRoot  = Split-Path -Parent $PSScriptRoot
 $script:ToolsDir  = Join-Path $script:ToolRoot 'tools'
 $script:ConfigPath = Join-Path $PSScriptRoot 'video_tool.config.json'
-$script:OutputPattern = '^(合并_|转码_)|_转码(_\d+)?\.[^.]+$'
+$script:OutputPattern = '^(合并_|转码_)|_转码(_\d+)?\.[^.]+$|-原封面视频\.[^.]+$'
 $script:MaxMergedNameLength = 120   # 合并文件名（含时长与扩展名）的字符数上限
 $script:MaxMergedPathLength = 240   # 文件名 + 目录的软上限，避免撞 MAX_PATH
 
@@ -2496,6 +2499,247 @@ function Invoke-TranscodeWorkflow {
     Wait-AnyKey "  按任意键返回..."
 }
 # ============================================================
+# 区块十三：视频封面嵌入
+# 把同文件夹同名图片（或按编号选的图片）嵌入视频作为封面。
+# 原视频改名备份为 原名-原封面视频.ext；不提供撤销，备份即回退手段。
+# ============================================================
+
+# 封面候选图片扩展名（按优先级排序）
+$script:CoverImageExts = @('jpg','jpeg','png','gif','bmp','webp')
+
+function Get-CoverImageList {
+    param([string]$Root)
+    try {
+        $list = @(Get-ChildItem -LiteralPath $Root -File -ErrorAction Stop |
+            Where-Object { $script:CoverImageExts -contains $_.Extension.TrimStart('.').ToLower() })
+        return @($list | Sort-Object -Property @{ Expression = {
+            $script:CoverImageExts.IndexOf($_.Extension.TrimStart('.').ToLower())
+        } }, Name)
+    } catch {
+        return @()
+    }
+}
+
+# 构造 ffmpeg 的流映射：丢弃原视频里已有的封面流（attached_pic），再附加新封面。
+# 返回 Args（-map 参数）与 VideoCount（原视频中保留的视频流数量，用于算新封面的输出流序号）。
+function Get-CoverMapArgs {
+    param([string]$VideoPath)
+
+    $streamArgs = @()
+    $videoCount = 0
+    try {
+        $probe = @(& $script:Env.Ffprobe -v error -show_entries 'stream=index,codec_type:stream_disposition=attached_pic' -of csv=p=0 $VideoPath 2>$null)
+    } catch {
+        $probe = @()
+    }
+    if ($probe.Count -eq 0) {
+        # 探测失败时退回整包映射（旧封面会与新封面并存，但不至于跑不起来）
+        return [PSCustomObject]@{ Args = @('-map', '0'); VideoCount = 1 }
+    }
+    $mapped = 0
+    foreach ($line in $probe) {
+        $parts = [string]$line -split ','
+        if ($parts.Count -lt 3) { continue }
+        if ($parts[2] -eq '1') { continue }   # 跳过原封面流
+        $streamArgs += @('-map', ("0:" + $parts[0]))
+        if ($parts[1] -eq 'video') { $videoCount++ }
+        $mapped++
+    }
+    if ($mapped -eq 0) {
+        return [PSCustomObject]@{ Args = @('-map', '0'); VideoCount = 1 }
+    }
+    if ($videoCount -eq 0) { $videoCount = 1 }
+    return [PSCustomObject]@{ Args = $streamArgs; VideoCount = $videoCount }
+}
+
+function Invoke-CoverWorkflow {
+    param([string]$Root)
+
+    Write-Host "  $(col_a_text_muted '功能：给视频嵌入封面（替换原封面）；原视频改名备份为 原名-原封面视频.ext')"
+    Write-Host "  $(col_a_text_muted '同名图片优先，可改按编号选本文件夹其他图片；图片支持 jpg/jpeg/png/gif/bmp/webp')"
+    Write-Host
+
+    $scan = Get-FolderVideos -Root $Root
+    if ($null -eq $scan) {
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    $infos = $scan.Infos
+    if ($infos.Count -eq 0) {
+        if ($scan.Failed.Count -gt 0) {
+            Write-Host "  $(col_a_error '❌ 没有可处理的视频（全部读取失败）。')"
+            Show-ProbeFailures -Items $scan.Failed
+            Show-UncHint -Root $Root
+        } else {
+            Write-Host "  $(col_a_warning '⚠  当前文件夹没有找到视频文件。')"
+        }
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    Show-VideoTable -Infos $infos -Failed $scan.Failed -Root $Root -Title '视频清单（序号用于选择范围）'
+
+    $selected = Select-ProcessingScope -Infos $infos -SelectedTitle '待加封面的视频（按执行顺序）'
+    if ($null -eq $selected) { return }
+    $infos = @($selected)
+
+    $images = Get-CoverImageList -Root $Root
+    if ($images.Count -eq 0) {
+        Write-Host "  $(col_a_warning '⚠  当前文件夹没有图片文件（jpg/jpeg/png/gif/bmp/webp），无法嵌入封面。')"
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    # ---- 逐个视频确认封面 ----
+    $plan = New-Object System.Collections.Generic.List[object]
+
+    for ($i = 0; $i -lt $infos.Count; $i++) {
+        $v = $infos[$i]
+        $base = [System.IO.Path]::GetFileNameWithoutExtension($v.Name)
+        $same = @($images | Where-Object { $_.BaseName -ieq $base })
+
+        Write-Host
+        Show-MenuTitle ("封面确认（{0} / {1}）" -f ($i + 1), $infos.Count)
+        Write-Host "  $(col_a_text_muted '视频：')$(col_a_text $v.Name)"
+        if ($same.Count -gt 0) {
+            Write-Host "  $(col_a_text_muted '同名图片：')$(col_a_text (($same | ForEach-Object { $_.Name }) -join '、'))"
+            $opts = @(
+                @{ Label = "[y]用同名图片（$($same[0].Name)）"; Value = 'same' }
+                @{ Label = '[s]选其他图片'; Value = 'select' }
+                @{ Label = '[n]跳过'; Value = 'skip' }
+            )
+        } else {
+            Write-Host "  $(col_a_warning '⚠  未找到同名图片')"
+            $opts = @(
+                @{ Label = '[s]选其他图片'; Value = 'select' }
+                @{ Label = '[n]跳过'; Value = 'skip' }
+            )
+        }
+        $pick = Select-Horizontal -Options $opts -Prompt '' -InitialIndex 0
+        if ($null -eq $pick -or $pick -eq 'cancel') { return }
+        if ($pick -eq 'skip') { continue }
+
+        $img = $null
+        if ($pick -eq 'same') {
+            $img = $same[0]
+        } else {
+            Write-Host
+            Write-Host "  $(col_a_title '本文件夹图片')"
+            Write-Host "  $(col_a_line (sep_weak))"
+            for ($k = 0; $k -lt $images.Count; $k++) {
+                Write-Host ("  " + (PadTo ("[$($k + 1)]") 5) + $images[$k].Name)
+            }
+            while ($true) {
+                $raw = Read-Host "  请输入图片序号（1-$($images.Count)，回车返回）"
+                if ([string]::IsNullOrWhiteSpace($raw)) { break }
+                if ($raw -match '^\d+$' -and [int]$raw -ge 1 -and [int]$raw -le $images.Count) {
+                    $img = $images[[int]$raw - 1]
+                    break
+                }
+                Write-Host "  $(col_a_error '❌ 序号无效，请重新输入')"
+            }
+            if ($null -eq $img) { continue }
+        }
+
+        $plan.Add([PSCustomObject]@{ Info = $v; Image = $img })
+        Write-Host "  $(col_a_success ('已选封面：' + $img.Name))"
+    }
+
+    if ($plan.Count -eq 0) {
+        Write-Host
+        Write-Host "  $(col_a_text_muted '没有需要处理的视频，已返回。')"
+        Write-Host
+        Wait-AnyKey "  按任意键返回..."
+        return
+    }
+
+    # ---- 计划表 + 确认 ----
+    Write-Host
+    Write-Host "  $(col_a_title '封面计划')"
+    Write-Host "  $(col_a_line (sep))"
+    for ($i = 0; $i -lt $plan.Count; $i++) {
+        Write-Host ("  " + (PadTo ("{0,-3}" -f ($i + 1)) 5) + (Format-Cell $plan[$i].Info.Name 40) + " ← " + $plan[$i].Image.Name)
+    }
+    Write-Host "  $(col_a_line (sep))"
+    Write-Host "  $(col_a_text_muted '原视频会改名备份为 原名-原封面视频.ext，不提供撤销。')"
+    Write-Host
+
+    Show-MenuTitle '确认执行'
+    $confirmOpts = @(
+        @{ Label = '[y]开始嵌入封面'; Value = 'yes' }
+        @{ Label = '[n]取消'; Value = 'no' }
+    )
+    $confirm = Select-Horizontal -Options $confirmOpts -Prompt '' -InitialIndex 0
+    if ($null -eq $confirm -or $confirm -ne 'yes') { return }
+
+    # ---- 执行 ----
+    Write-Host
+    Write-Host "  $(col_a_title '开始嵌入封面')"
+    Write-Host
+    $okCount = 0; $failCount = 0; $skipCount = 0
+
+    foreach ($p in $plan) {
+        $v = $p.Info
+        $img = $p.Image
+        $dir = Split-Path -Parent $v.FullPath
+        $name = [System.IO.Path]::GetFileNameWithoutExtension($v.Name)
+        $ext = [System.IO.Path]::GetExtension($v.Name)
+        $bakName = "$name-原封面视频$ext"
+        $bakPath = Join-Path $dir $bakName
+
+        if (Test-Path -LiteralPath $bakPath) {
+            Write-Host "  $(col_a_warning ('⚠ 跳过：备份已存在 ' + $bakName))"
+            $skipCount++
+            continue
+        }
+
+        try {
+            Rename-Item -LiteralPath $v.FullPath -NewName $bakName -ErrorAction Stop
+        } catch {
+            Write-Host "  $(col_a_error ('❌ ' + $v.Name + ' 改名失败：' + $_.Exception.Message))"
+            $failCount++
+            continue
+        }
+
+        $mapInfo = Get-CoverMapArgs -VideoPath $bakPath
+        $argv = @('-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+                  '-i', $bakPath, '-i', $img.FullName) +
+                @($mapInfo.Args) +
+                @('-map', '1:v:0', '-c', 'copy',
+                  ('-disposition:v:' + $mapInfo.VideoCount), 'attached_pic',
+                  $v.FullPath)
+        $errText = @(& $script:Env.Ffmpeg @argv 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path -LiteralPath $v.FullPath) {
+                Remove-Item -LiteralPath $v.FullPath -Force -ErrorAction SilentlyContinue
+            }
+            Rename-Item -LiteralPath $bakPath -NewName $v.Name -ErrorAction SilentlyContinue
+            $detail = ($errText | Select-Object -First 2) -join ' ; '
+            $msg = '❌ ' + $v.Name + ' 失败，已恢复原文件名'
+            if ($detail) { $msg += '：' + $detail }
+            Write-Host "  $(col_a_error $msg)"
+            $failCount++
+            continue
+        }
+
+        Write-Host "  $(col_a_success ('✅ ' + $v.Name + '  ← 封面 ' + $img.Name + '（原视频备份 ' + $bakName + '）'))"
+        $okCount++
+    }
+
+    Write-Host
+    Write-Host "  $(col_a_line (sep))"
+    Write-Host "  $(col_a_text '完成：成功 ')$(col_a_success $okCount)$(col_a_text ' 个 ｜ 跳过 ')$(col_a_warning $skipCount)$(col_a_text ' 个 ｜ 失败 ')$(col_a_error $failCount)$(col_a_text ' 个')"
+    Write-Host
+    Wait-AnyKey "  按任意键返回..."
+}
+
+# ============================================================
+# 区块十二：主循环
+# ============================================================# ============================================================
 # 区块十二：主循环
 # ============================================================
 
@@ -2514,13 +2758,14 @@ while ($true) {
         $cwdDisplay = $cwdDisplay.Substring(0, 38) + '…' + $cwdDisplay.Substring($cwdDisplay.Length - 38)
     }
 
-    Write-Host "  $(col_a_title ('video_tool.ps1 — 视频合并 / 转码工具'))"
+    Write-Host "  $(col_a_title ('video_tool.ps1 — 视频转码 / 合并 / 改封面工具'))"
     Write-Host "  $(col_a_line (sep))"
     Write-Host
     Write-Host "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
     Write-Host
-    Write-Host "  $(col_a_text_muted '合并：当前文件夹内的视频首尾拼接，默认无损')"
     Write-Host "  $(col_a_text_muted '转码：逐个文件重新编码，NVENC / QSV 优先')"
+    Write-Host "  $(col_a_text_muted '合并：当前文件夹内的视频首尾拼接，默认无损')"
+    Write-Host "  $(col_a_text_muted '封面：把同文件夹同名图片嵌入视频作为封面')"
     Write-Host "  $(col_a_text_muted '顺序按文件名自然排序：01 → 02 → 10')"
     Write-Host
 
@@ -2617,8 +2862,9 @@ while ($true) {
     # ---- 选单0：功能模式 ----
     Show-MenuTitle '功能模式'
     $modeOpts = @(
-        @{ Label = '[1]视频合并工具'; Value = 'merge' }
-        @{ Label = '[2]视频转码工具'; Value = 'transcode' }
+        @{ Label = '[1]转码工具'; Value = 'transcode' }
+        @{ Label = '[2]合并工具'; Value = 'merge' }
+        @{ Label = '[3]修改封面'; Value = 'cover' }
         @{ Label = '[q/Esc]退出'; Value = 'exit' }
     )
     $modePick = Select-Horizontal -Options $modeOpts -Prompt '' -InitialIndex 0
@@ -2626,6 +2872,10 @@ while ($true) {
 
     if ($modePick -eq 'transcode') {
         Invoke-TranscodeWorkflow -Root $PWD.ProviderPath -Config $script:Config
+        continue
+    }
+    if ($modePick -eq 'cover') {
+        Invoke-CoverWorkflow -Root $PWD.ProviderPath
         continue
     }
 
