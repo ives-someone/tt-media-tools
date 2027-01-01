@@ -26,9 +26,10 @@
   [4] 递归扫描 NFO，提取信息导出 CSV，便于筛查排序
   [5] TOP XX 的视频/文件查找和输出（双模式）
   [6] 视频工具 转码/合并/改封面 （支持无损快速合并）
+  [7] 清理工具 TT临时文件/.bak/CSV/TXT
   [0] 其他小工具集合
 
-  [↑↓]移动  [0-6]直达  [Enter]确认  [q/Esc]退出
+  [↑↓]移动  [0-7]直达  [Enter]确认  [q/Esc]退出
 ```
 
 `[0]` 进入二级菜单（跑完一个小工具自动回主菜单）：
@@ -114,6 +115,7 @@
 | 0-2 | `modules\cn_to_arabic.ps1` | **汉字数字转换**。把文件名里的「一、二 …… 十」转成「01、02 ……10」，支持十一 / 二十三 等组合 |
 | 0-3 | `modules\lnk_replace.ps1` | **快捷方式批量替换**。批量修改 `.lnk` 的目标路径 / 起始位置 / 参数，适配 NAS 迁移、盘符变更；支持预览、撤销、目标存在性检查 |
 | 0-4 | `modules\folder_list.ps1` | **文件夹列表导出**。把当前文件夹的文件名 / 文件夹名写成 `list.txt`（首行文件夹名 + 50 个 `=` 分隔线，文件夹名带反斜杠后缀），默认只当前层，可选递归并指定层级；已有 `list.txt` 时改用 `list_时间.txt`，不覆盖 |
+| 7 | `modules\clean_temp.ps1` | **清理 TT 临时文件**。清理当前文件夹（可选递归）里 TT 生成的 `.embyignore`、`*.bak`、TT 命名的 CSV / TXT；默认逐个文件确认，可选不预览直接全部删除；本地移入回收站，UNC/SMB 不可用时提示后永久删除 |
 
 **公共模块**（不由菜单直接调用）：
 
@@ -135,13 +137,23 @@
 | `install.bat` | 环境管理入口（双击运行），实际逻辑在 `install.ps1` |
 | `install.ps1` | 环境管理逻辑：加入 / 移出用户 PATH、检测 ffprobe、支持 `tools\` 目录 |
 | `tools\` | 放置 `ffmpeg.exe` / `ffprobe.exe` 的目录（其中的 exe / dll 不进仓库） |
-| `modules\*.ps1` | 10 个子功能脚本 |
+| `modules\*.ps1` | 11 个子功能脚本 |
 | `modules\ui\*.ps1` | 公共 UI 框架与配色预览工具 |
 | `blacklist.txt` | 扫描黑名单模板（仅 `top_finder.ps1` 使用） |
 | `自然语言 → maxm.ps1 参数映射 Prompt 模板.txt` | 喂给在线 AI，把自然语言需求翻译成一条 `maxm.ps1` 命令行 |
 | `CHANGELOG.md` | 完整变更日志（整体版本 + 各模块历史） |
 | `UI规范.md` | 界面规范（配色、菜单、空行缩进、默认项规则），二次开发参考 |
 | `maxm脚本AI驱动升级备忘.md` | maxm 双模式改造的架构总结与 PowerShell 陷阱清单，二次开发参考 |
+
+> **⚠ 维护约定：新增 / 改名 TT 产物文件时同步清理规则**
+>
+> 任何模块如果新增或改名会写进工作文件夹的产物文件（`.csv` / `.txt` / 其他临时文件），必须同步：
+>
+> 1. 更新 `modules\clean_temp.ps1` 顶部的匹配规则（`CleanCsvPrefixes` / `CleanTxtPrefixes` / `CleanTxtExact` / `CleanListRegex`）；
+> 2. 更新 `clean_temp.ps1` 文件头的【清理范围】清单；
+> 3. 更新本节说明。
+>
+> `.embyignore` 与 `*.bak` 不做前缀匹配（全部清理），新增这两类不用改。
 
 ---
 

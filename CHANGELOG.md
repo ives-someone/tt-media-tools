@@ -6,6 +6,57 @@
 
 ---
 
+## v6.12 — 2027-01-01
+
+### 一句话概括
+
+新增主菜单 `[7]` 清理工具（清理 TT 临时文件：`.embyignore` / `*.bak` / TT 命名 CSV-TXT），并把「新增产物文件时同步清理匹配规则」写成维护约定；`tools\放置说明.txt` 补充可选目录说明。
+
+---
+
+### 新增
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | `clean_temp`（新） | **主菜单 `[7]` 清理工具** —— 清理当前文件夹（可选递归）里 TT 生成的临时文件：`.embyignore`、`*.bak`、TT 命名的 CSV / TXT；扫描后显示分类统计与候选清单 |
+| 2 | `clean_temp` | **两种清理方式** —— 默认 `[p]` 逐个文件预览确认（`[d]`删除 / `[s]`保留 / `[q]`结束）；可选 `[a]` 不预览直接全部删除（先弹风险提示，确认默认取消） |
+| 3 | `clean_temp` | **删除方式** —— 本地路径移入回收站（可恢复）；UNC/SMB 或网络驱动器在首屏和删除前明确提示「回收站不可用，将永久删除」 |
+| 4 | `clean_temp` | **匹配规则** —— `.embyignore`（精确）、`*.bak`（任意）；CSV 只匹配 `nfo_export_` / `top_finder_全量数据集_` 前缀；TXT 只匹配 TT 前缀（nfo_pending_ / nfo_map_ / rename_map_ / rename_backup_ / time_clear_map_ / list_<时间> / 本文件夹内文件筛选&排序统计_ / 孤立NFO列表_ / 不一致NFO列表_ / 未找到同名视频文件的nfo列表.txt）；不碰视频、nfo、`合并_*.mp4` 与用户自己的 csv/txt |
+| 5 | `tt.ps1` | 主菜单约定：`[7]` 清理工具固定在 `[0]` 之前最后一位；以后新增主菜单项时给它重新编号（注释里已记录）；`[0]` 顺延为最后；底部直达 `[0-7]` |
+
+---
+
+### 变更
+
+| # | 模块 | 内容 |
+|---|---|---|
+| 1 | 维护约定 | README「文件清单」新增「⚠ 维护约定：新增 / 改名 TT 产物文件时同步清理规则」；`clean_temp.ps1` 文件头与匹配规则旁同步注释；本地 `docs\roadmap.md` 约定追加 |
+| 2 | `tools\放置说明.txt` | 补充「PATH 里已有 ffmpeg（winget / 官网等）时本目录可留空」；工具查找顺序 PATH → `tools\` → 工具根目录；明确本目录是可选额外 PATH |
+| 3 | README | 主菜单示例加 `[7]` / 直达改 `[0-7]`；功能模块表加 7；子功能脚本 10 → 11 |
+
+---
+
+### 模块版本对照表（v6.12）
+
+| 模块 | 版本 | 行数 | 状态 |
+|---|---|---|---|
+| `modules\ui\ui.ps1` | v7.2 | 787 | ✅ |
+| `modules\common\common.ps1` | v1.2 | 218 | ✅ |
+| `modules\time_add.ps1` | v5.37 | 1602 | ✅ |
+| `modules\time_clear.ps1` | v1.2 | 859 | ✅ |
+| `modules\nfo_sync_clean.ps1` | v5.1 | 1061 | ✅ |
+| `modules\cn_to_arabic.ps1` | v2.1 | 280 | ✅ |
+| `modules\ext_lower.ps1` | v2.1 | 273 | ✅ |
+| `modules\lnk_replace.ps1` | v2.1 | 401 | ✅ |
+| `modules\folder_list.ps1` | v1.2 | 349 | ✅ |
+| `modules\video_tool.ps1` | v1.14 | 3083 | ✅ |
+| `modules\clean_temp.ps1` | v1.0 | 316 | ✅ |
+| `install.ps1` | v2.4 | 486 | ✅ |
+| `tt.ps1` | v4.4 | 273 | ✅ |
+
+---
+---
+
 ## v6.11 — 2027-01-01
 
 ### 一句话概括

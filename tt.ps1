@@ -52,6 +52,8 @@ v4.2：启动时探针检测 modules 下脚本是否带“网络下载”标记�
     有则批量解锁；已解锁时只做一次流检测，几乎零开销。
 v4.3：其他小工具集合新增第 4 项「文件夹列表导出」（modules\folder_list.ps1），
     导出当前文件夹的文件名/文件夹名到 list.txt；底部直达提示改为 [1-4]。
+v4.4：主菜单命名统一（Emby工具 / 视频工具）；新增第 7 项「清理工具」（[7] 固定在 [0] 之前）；
+    [0] 其他小工具集合顺延到最后；底部直达提示改为 [0-7]。
 ============================================================
 #>
 
@@ -224,8 +226,10 @@ while ($true) {
         "[4]递归扫描NFO，提取信息导出CSV，便于筛查排序",
         "[5]TOP XX 的视频/文件查找和输出_新版双模式",
         "[6]视频工具 转码/合并/改封面 （支持无损快速合并）",
+        "[7]清理工具 TT临时文件/.bak/CSV/TXT",
         "[0]其他小工具集合"
     )
+    # 约定：[7] 清理工具 固定在 [0] 之前；以后新增主菜单项时给它重新编号，保持它在 [0] 前最后一位
     # ---- 显示菜单并等待选择 ----
     # Arrow-Menu（ui.ps1 v7.0：纯字符串数组，返回索引 0~6，ANSI 原地覆盖）
     # 标题+sep 已在上方绘制，Arrow-Menu 从 sep 后空一行开始画选项
@@ -240,7 +244,7 @@ while ($true) {
             "  $(col_a_text_muted '处理文件夹：')$(col_a_text $cwdDisplay)"
             ""
         )
-        $sel = Arrow-Menu -Options $mainOptions -DefaultIndex 0 -Footer1 "  $(col_a_line (sep_weak))" -Footer2 "  $(col_a_text '[↑↓]移动  [0-6]直达  [Enter]确认  [q/Esc]退出')" -Header $mainHeader
+        $sel = Arrow-Menu -Options $mainOptions -DefaultIndex 0 -Footer1 "  $(col_a_line (sep_weak))" -Footer2 "  $(col_a_text '[↑↓]移动  [0-7]直达  [Enter]确认  [q/Esc]退出')" -Header $mainHeader
     }
     catch [System.OperationCanceledException] {
         # q / Esc → 退出
@@ -249,7 +253,7 @@ while ($true) {
         return
     }
     # ---- 路由分发（v3.9）----
-    # Arrow-Menu 直接返回索引 0~6，与 switch case 一一对应
+    # Arrow-Menu 直接返回索引 0~7，与 switch case 一一对应
     # 每项统一走 Invoke-Module：存在性检查 + 异常兜底集中在一处
     switch ($sel) {
         0 { Invoke-Module "time_add.ps1" }      # 选项1：视频时长提取 + 重命名
@@ -257,8 +261,9 @@ while ($true) {
         2 { Invoke-Module "nfo_sync_clean.ps1" }  # 选项3：Emby nfo 同步 / 孤立清理 / 播撒
         3 { Invoke-Module "nfo_export.ps1" }    # 选项4：NFO 导出 CSV
         4 { Invoke-Module "top_finder.ps1" }    # 选项5：TOP XX 查找
-        5 { Invoke-Module "video_tool.ps1" }    # 选项6：视频合并 / 转码
-        6 { Invoke-ToolSubmenu }                # 选项0：其他小工具集合
+        5 { Invoke-Module "video_tool.ps1" }    # 选项6：视频转码 / 合并 / 改封面
+        6 { Invoke-Module "clean_temp.ps1" }    # 选项7：清理 TT 临时文件
+        7 { Invoke-ToolSubmenu }                # 选项0：其他小工具集合
         default {  # 兜底（理论上 Arrow-Menu 不会返回越界值）
             Write-Host ""
             Write-Host "$(col_a_warning ('无效选项！')) 收到索引: [$sel]"
